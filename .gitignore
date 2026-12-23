@@ -1,0 +1,8 @@
+# Особисті файли: конфіги, теми, адреса принтера, резервні копії
+guppyconfig*.json
+app/settings.json
+app/*.previous.json
+printer/themes/*.json
+backup*.tgz
+*.tmp
+README.txt

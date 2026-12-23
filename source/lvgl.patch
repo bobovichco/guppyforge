@@ -1,0 +1,76 @@
+diff --git a/src/core/lv_disp.c b/src/core/lv_disp.c
+index cacade5..846b14b 100644
+--- a/src/core/lv_disp.c
++++ b/src/core/lv_disp.c
+@@ -131,7 +131,7 @@ void lv_disp_set_theme(lv_disp_t * disp, lv_theme_t * th)
+ 
+     disp->theme = th;
+ 
+-    if(disp->screen_cnt == 3 &&
++    if(disp->screen_cnt == 4 &&
+        lv_obj_get_child_cnt(disp->screens[0]) == 0 &&
+        lv_obj_get_child_cnt(disp->screens[1]) == 0 &&
+        lv_obj_get_child_cnt(disp->screens[2]) == 0) {
+diff --git a/src/extra/themes/default/lv_theme_default.c b/src/extra/themes/default/lv_theme_default.c
+index 47392b0..9146ca2 100644
+--- a/src/extra/themes/default/lv_theme_default.c
++++ b/src/extra/themes/default/lv_theme_default.c
+@@ -24,10 +24,15 @@
+ #define LIGHT_COLOR_CARD       lv_color_white()
+ #define LIGHT_COLOR_TEXT       lv_palette_darken(LV_PALETTE_GREY, 4)
+ #define LIGHT_COLOR_GREY       lv_palette_lighten(LV_PALETTE_GREY, 2)
+-#define DARK_COLOR_SCR         lv_color_hex(0x15171A)
+-#define DARK_COLOR_CARD        lv_color_hex(0x282b30)
+-#define DARK_COLOR_TEXT        lv_palette_lighten(LV_PALETTE_GREY, 5)
+-#define DARK_COLOR_GREY        lv_color_hex(0x2f3237)
++/* guppy custom: runtime colours, set from themes/<name>.json */
++uint32_t guppy_color_background = 0x15171A;
++uint32_t guppy_color_panel = 0x282b30;
++uint32_t guppy_color_text = 0xfafafa;
++uint32_t guppy_color_line = 0x2f3237;
++#define DARK_COLOR_SCR         lv_color_hex(guppy_color_background)
++#define DARK_COLOR_CARD        lv_color_hex(guppy_color_panel)
++#define DARK_COLOR_TEXT        lv_color_hex(guppy_color_text)
++#define DARK_COLOR_GREY        lv_color_hex(guppy_color_line)
+ 
+ #define TRANSITION_TIME         LV_THEME_DEFAULT_TRANSITION_TIME
+ #define BORDER_WIDTH            lv_disp_dpx(theme.disp, 2)
+@@ -202,6 +207,12 @@ static lv_color_t grey_filter_cb(const lv_color_filter_dsc_t * f, lv_color_t col
+     else return lv_color_mix(lv_palette_lighten(LV_PALETTE_GREY, 2), color, opa);
+ }
+ 
++/* guppy custom: black text on light accents, white otherwise */
++static lv_color_t guppy_text_on(lv_color_t bg)
++{
++    return lv_color_brightness(bg) > 170 ? lv_color_black() : lv_color_white();
++}
++
+ static void style_init(void)
+ {
+     static const lv_style_prop_t trans_props[] = {
+@@ -252,6 +263,7 @@ static void style_init(void)
+     lv_style_set_bg_opa(&styles->scr, LV_OPA_COVER);
+     lv_style_set_bg_color(&styles->scr, color_scr);
+     lv_style_set_text_color(&styles->scr, color_text);
++    lv_style_set_text_font(&styles->scr, theme.font_normal);
+     lv_style_set_pad_row(&styles->scr, PAD_SMALL);
+     lv_style_set_pad_column(&styles->scr, PAD_SMALL);
+ 
+@@ -346,7 +358,7 @@ static void style_init(void)
+ 
+     style_init_reset(&styles->bg_color_primary);
+     lv_style_set_bg_color(&styles->bg_color_primary, theme.color_primary);
+-    lv_style_set_text_color(&styles->bg_color_primary, lv_color_white());
++    lv_style_set_text_color(&styles->bg_color_primary, guppy_text_on(theme.color_primary));
+     lv_style_set_bg_opa(&styles->bg_color_primary, LV_OPA_COVER);
+ 
+     style_init_reset(&styles->bg_color_primary_muted);
+@@ -356,7 +368,7 @@ static void style_init(void)
+ 
+     style_init_reset(&styles->bg_color_secondary);
+     lv_style_set_bg_color(&styles->bg_color_secondary, theme.color_secondary);
+-    lv_style_set_text_color(&styles->bg_color_secondary, lv_color_white());
++    lv_style_set_text_color(&styles->bg_color_secondary, guppy_text_on(theme.color_secondary));
+     lv_style_set_bg_opa(&styles->bg_color_secondary, LV_OPA_COVER);
+ 
+     style_init_reset(&styles->bg_color_secondary_muted);

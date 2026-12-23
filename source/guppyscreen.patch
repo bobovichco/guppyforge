@@ -1,0 +1,1079 @@
+diff --git a/lv_conf.h b/lv_conf.h
+index 3b2793d..af5b225 100644
+--- a/lv_conf.h
++++ b/lv_conf.h
+@@ -932,7 +932,7 @@ e.g. "stm32f769xx.h" or "stm32f429xx.h"*/
+ #define LV_USE_ASSERT_MALLOC        1   /*Checks is the memory is successfully allocated or no. (Very fast, recommended)*/
+ #define LV_USE_ASSERT_STYLE         1   /*Check if the styles are properly initialized. (Very fast, recommended)*/
+ #define LV_USE_ASSERT_MEM_INTEGRITY 1   /*Check the integrity of `lv_mem` after critical operations. (Slow)*/
+-#define LV_USE_ASSERT_OBJ           1   /*Check the object's type and existence (e.g. not deleted). (Slow)*/
++#define LV_USE_ASSERT_OBJ           0   /*Check the object's type and existence (e.g. not deleted). (Slow)*/
+ 
+ /*Add a custom handler when assert happens e.g. to restart the MCU*/
+ #define LV_ASSERT_HANDLER_INCLUDE   <stdint.h>
+diff --git a/src/button_container.cpp b/src/button_container.cpp
+index 8640456..ddb3fa5 100644
+--- a/src/button_container.cpp
++++ b/src/button_container.cpp
+@@ -2,6 +2,24 @@
+ #include "config.h"
+ #include "spdlog/spdlog.h"
+ 
++LV_IMG_DECLARE(emergency);
++#ifndef ZBOLT
++LV_IMG_DECLARE(cooldown_img);
++#endif
++
++// Icons drawn in their own colour (the red Stop) are exempt from icon_color
++static void keep_own_color(lv_obj_t *btn, const void *img) {
++  bool own = img == &emergency;
++#ifndef ZBOLT
++  own = own || img == &cooldown_img;
++#endif
++  if (own) {
++    lv_obj_set_style_img_recolor_opa(btn, LV_OPA_TRANSP, LV_STATE_DEFAULT);
++  } else {
++    lv_obj_remove_local_style_prop(btn, LV_STYLE_IMG_RECOLOR_OPA, LV_STATE_DEFAULT);
++  }
++}
++
+ ButtonContainer::ButtonContainer(lv_obj_t *parent,
+ 				 const void *btn_img,
+ 				 const char *text,
+@@ -22,6 +40,7 @@ ButtonContainer::ButtonContainer(lv_obj_t *parent,
+   lv_obj_clear_flag(btn_cont, LV_OBJ_FLAG_SCROLLABLE);
+   // lv_obj_add_style(btn_cont, &style, LV_PART_MAIN);
+   lv_imgbtn_set_src(btn, LV_IMGBTN_STATE_RELEASED, NULL, btn_img, NULL);
++  keep_own_color(btn, btn_img);
+   lv_obj_set_width(btn, LV_SIZE_CONTENT);
+   // lv_obj_align(btn, LV_ALIGN_CENTER, 0, 0);
+   lv_obj_align(btn, LV_ALIGN_TOP_MID, 0, 0);
+@@ -94,9 +113,26 @@ void ButtonContainer::hide() {
+ }
+ 
+ void ButtonContainer::set_image(const void *img) {
++  if (image_locked) return;
+   lv_imgbtn_set_src(btn, LV_IMGBTN_STATE_RELEASED, NULL, img, NULL);
+ }
+ 
++void ButtonContainer::override_image(const void *img) {
++  image_locked = false;
++  set_image(img);
++  keep_own_color(btn, img);
++  image_locked = true;
++}
++
++void ButtonContainer::set_icon_color(lv_color_t color) {
++  lv_obj_set_style_img_recolor_opa(btn, LV_OPA_100, LV_STATE_DEFAULT);
++  lv_obj_set_style_img_recolor(btn, color, LV_STATE_DEFAULT);
++}
++
++void ButtonContainer::set_text(const char *text) {
++  lv_label_set_text(label, text);
++}
++
+ void ButtonContainer::handle_callback(lv_event_t *e) {
+   const lv_event_code_t code = lv_event_get_code(e);
+   if (code == LV_EVENT_PRESSED) {
+diff --git a/src/button_container.h b/src/button_container.h
+index 16e546d..0e385d0 100644
+--- a/src/button_container.h
++++ b/src/button_container.h
+@@ -24,6 +24,10 @@ class ButtonContainer {
+   void hide();
+ 
+   void set_image(const void *img);
++  void set_text(const char *text);
++  // image chosen in the layout: later set_image() calls keep it
++  void override_image(const void *img);
++  void set_icon_color(lv_color_t color);
+ 
+   void handle_callback(lv_event_t *event);
+ 
+@@ -39,6 +43,7 @@ class ButtonContainer {
+   lv_obj_t *btn_cont;
+   lv_obj_t *btn;
+   lv_obj_t *label;
++  bool image_locked = false;
+   std::string prompt_text;
+   std::function<void()> prompt_callback;
+ };
+diff --git a/src/extruder_panel.cpp b/src/extruder_panel.cpp
+index 999fed4..458830c 100644
+--- a/src/extruder_panel.cpp
++++ b/src/extruder_panel.cpp
+@@ -1,5 +1,6 @@
+ #include "extruder_panel.h"
+ #include "state.h"
++#include "layout.h"
+ #include "config.h"
+ #include "spdlog/spdlog.h"
+ 
+@@ -117,7 +118,21 @@ ExtruderPanel::ExtruderPanel(KWebSocketClient &websocket_client,
+   // lv_obj_set_grid_cell(back_btn.get_container(), LV_GRID_ALIGN_END, 2, 1, LV_GRID_ALIGN_END, 2, 2);
+   
+ 
+-  ws.register_notify_update(this);    
++  if (Layout::apply("extrude", panel_cont, ws, {
++	Layout::widget("temp", extruder_temp.get_sensor(), LV_GRID_ALIGN_CENTER, LV_GRID_ALIGN_CENTER),
++	Layout::widget("speed", speed_selector.get_container(), LV_GRID_ALIGN_STRETCH, LV_GRID_ALIGN_CENTER),
++	Layout::widget("length", length_selector.get_container(), LV_GRID_ALIGN_STRETCH, LV_GRID_ALIGN_CENTER),
++	Layout::widget("target", temp_selector.get_container(), LV_GRID_ALIGN_STRETCH, LV_GRID_ALIGN_CENTER),
++	Layout::button("load", load_btn), Layout::button("unload", unload_btn),
++	Layout::button("cooldown", cooldown_btn), Layout::button("spoolman", spoolman_btn),
++	Layout::button("extrude", extrude_btn), Layout::button("retract", retract_btn),
++	Layout::button("back", back_btn)
++      }, "back")) {
++    lv_obj_add_flag(leftside_btns_cont, LV_OBJ_FLAG_HIDDEN);
++    lv_obj_add_flag(rightside_btns_cont, LV_OBJ_FLAG_HIDDEN);
++  }
++
++  ws.register_notify_update(this);
+ }
+ 
+ ExtruderPanel::~ExtruderPanel() {
+diff --git a/src/finetune_panel.cpp b/src/finetune_panel.cpp
+index f00c5cd..ecd02b1 100644
+--- a/src/finetune_panel.cpp
++++ b/src/finetune_panel.cpp
+@@ -1,5 +1,6 @@
+ #include "finetune_panel.h"
+ #include "state.h"
++#include "layout.h"
+ #include "spdlog/spdlog.h"
+ #include "config.h"
+ 
+@@ -88,6 +89,19 @@ FineTunePanel::FineTunePanel(KWebSocketClient &websocket_client, std::mutex &l)
+   lv_obj_set_grid_cell(values_cont, LV_GRID_ALIGN_CENTER, 4, 1, LV_GRID_ALIGN_CENTER, 0, 3);  
+   lv_obj_set_grid_cell(back_btn.get_container(), LV_GRID_ALIGN_CENTER, 4, 1, LV_GRID_ALIGN_CENTER, 3, 1);
+ 
++  Layout::apply("finetune", panel_cont, ws, {
++      Layout::button("zreset", zreset_btn), Layout::button("zup", zup_btn), Layout::button("zdown", zdown_btn),
++      Layout::button("pareset", pareset_btn), Layout::button("paup", paup_btn), Layout::button("padown", padown_btn),
++      Layout::button("speedreset", speed_reset_btn), Layout::button("speedup", speed_up_btn),
++      Layout::button("speeddown", speed_down_btn),
++      Layout::button("flowreset", flow_reset_btn), Layout::button("flowup", flow_up_btn),
++      Layout::button("flowdown", flow_down_btn),
++      Layout::widget("zstep", zoffset_selector.get_container(), LV_GRID_ALIGN_STRETCH, LV_GRID_ALIGN_CENTER),
++      Layout::widget("pctstep", multipler_selector.get_container(), LV_GRID_ALIGN_STRETCH, LV_GRID_ALIGN_CENTER),
++      Layout::widget("values", values_cont),
++      Layout::button("back", back_btn)
++    }, "back");
++
+   ws.register_notify_update(this);
+ }
+ 
+diff --git a/src/guppyscreen.cpp b/src/guppyscreen.cpp
+index 0e96340..f9a3484 100644
+--- a/src/guppyscreen.cpp
++++ b/src/guppyscreen.cpp
+@@ -66,6 +66,7 @@ GuppyScreen *GuppyScreen::init(std::function<void(lv_color_t, lv_color_t)> hal_i
+ 
+   ThemeConfig *theme_conf = ThemeConfig::get_instance();
+   theme_conf->init(theme_config);
++  theme_conf->apply_palette();
+ 
+   auto primary_color = theme_conf->get_json("/primary_color").empty()
+           ? lv_color_hex(0x2196F3)
+@@ -118,6 +119,10 @@ GuppyScreen *GuppyScreen::init(std::function<void(lv_color_t, lv_color_t)> hal_i
+ //  lv_style_set_img_recolor_opa(&style_imgbtn_default, LV_OPA_100);
+ //  lv_style_set_img_recolor(&style_imgbtn_default, lv_color_black());
+ 
++  lv_style_init(&style_imgbtn_default);
++  lv_style_set_img_recolor_opa(&style_imgbtn_default, LV_OPA_100);
++  lv_style_set_img_recolor(&style_imgbtn_default, lv_color_hex(theme_conf->get_color("icon_color", 0xffffff)));
++
+   lv_style_init(&style_imgbtn_pressed);
+   lv_style_set_img_recolor_opa(&style_imgbtn_pressed, LV_OPA_100);
+   lv_style_set_img_recolor(&style_imgbtn_pressed, primary_color);
+@@ -245,7 +250,9 @@ void GuppyScreen::new_theme_apply_cb(lv_theme_t *th, lv_obj_t *obj) {
+   }
+ 
+   if (lv_obj_check_type(obj, &lv_imgbtn_class)) {
+-//    lv_obj_add_style(obj, &style_imgbtn_default, LV_STATE_DEFAULT);
++    if (ThemeConfig::get_instance()->has_color("icon_color")) {
++      lv_obj_add_style(obj, &style_imgbtn_default, LV_STATE_DEFAULT);
++    }
+     lv_obj_add_style(obj, &style_imgbtn_pressed, LV_STATE_PRESSED);
+     lv_obj_add_style(obj, &style_imgbtn_disabled, LV_STATE_DISABLED);
+   }
+@@ -267,6 +274,8 @@ void GuppyScreen::save_calibration_coeff(lv_tc_coeff_t coeff) {
+ void GuppyScreen::refresh_theme() {
+   lv_theme_t *th = lv_theme_default_get();
+   ThemeConfig *theme_conf = ThemeConfig::get_instance();
++  theme_conf->apply_palette();
++  lv_style_set_img_recolor(&style_imgbtn_default, lv_color_hex(theme_conf->get_color("icon_color", 0xffffff)));
+   auto primary_color = theme_conf->get_json("/primary_color").empty()
+                        ? lv_color_hex(0x2196F3)
+                        : lv_color_hex(std::stoul(theme_conf->get<std::string>("/primary_color"), nullptr, 16));
+diff --git a/src/homing_panel.cpp b/src/homing_panel.cpp
+index 99d7db3..7655a71 100644
+--- a/src/homing_panel.cpp
++++ b/src/homing_panel.cpp
+@@ -1,5 +1,6 @@
+ #include "homing_panel.h"
+ #include "state.h"
++#include "layout.h"
+ #include "spdlog/spdlog.h"
+ #include "config.h"
+ 
+@@ -68,6 +69,16 @@ HomingPanel::HomingPanel(KWebSocketClient &websocket_client, std::mutex &lock)
+   lv_obj_add_flag(back_btn.get_container(), LV_OBJ_FLAG_FLOATING);  
+   lv_obj_align(back_btn.get_container(), LV_ALIGN_BOTTOM_RIGHT, 10, 0);
+ 
++  Layout::apply("homing", homing_cont, ws, {
++      Layout::button("homeall", home_all_btn), Layout::button("homexy", home_xy_btn),
++      Layout::button("yup", y_up_btn), Layout::button("ydown", y_down_btn),
++      Layout::button("xup", x_up_btn), Layout::button("xdown", x_down_btn),
++      Layout::button("zup", z_up_btn), Layout::button("zdown", z_down_btn),
++      Layout::button("stop", emergency_btn), Layout::button("motoroff", motoroff_btn),
++      Layout::widget("distance", distance_selector.get_container(), LV_GRID_ALIGN_STRETCH, LV_GRID_ALIGN_CENTER),
++      Layout::button("back", back_btn)
++    }, "back");
++
+   ws.register_notify_update(this);
+ }
+ 
+diff --git a/src/image_label.cpp b/src/image_label.cpp
+index bcca246..0190224 100644
+--- a/src/image_label.cpp
++++ b/src/image_label.cpp
+@@ -1,4 +1,5 @@
+ #include "image_label.h"
++#include "theme.h"
+ #include <cstring>
+ #include <cstdio>
+ 
+@@ -33,6 +34,10 @@ ImageLabel::ImageLabel(lv_obj_t *parent,
+   lv_obj_set_style_pad_right(cont, 5, 0);
+ 
+   lv_img_set_src(image, img);
++  if (ThemeConfig::get_instance()->has_color("icon_color")) {
++    lv_obj_set_style_img_recolor_opa(image, LV_OPA_100, 0);
++    lv_obj_set_style_img_recolor(image, lv_color_hex(ThemeConfig::get_instance()->get_color("icon_color", 0xffffff)), 0);
++  }
+   lv_label_set_text(label, value);
+ 
+   lv_obj_align(image, LV_ALIGN_LEFT_MID, 0, 0);
+diff --git a/src/layout.cpp b/src/layout.cpp
+new file mode 100644
+index 0000000..a6c08a6
+--- /dev/null
++++ b/src/layout.cpp
+@@ -0,0 +1,386 @@
++#include "layout.h"
++#include "config.h"
++#include "theme.h"
++#include "spdlog/spdlog.h"
++
++#include <algorithm>
++#include <list>
++#include <map>
++#include <memory>
++
++using json = nlohmann::json;
++
++LV_IMG_DECLARE(arrow_down);
++LV_IMG_DECLARE(arrow_left);
++LV_IMG_DECLARE(arrow_right);
++LV_IMG_DECLARE(arrow_up);
++LV_IMG_DECLARE(back);
++LV_IMG_DECLARE(bed);
++LV_IMG_DECLARE(bedmesh_img);
++LV_IMG_DECLARE(cancel);
++LV_IMG_DECLARE(chart_img);
++LV_IMG_DECLARE(clock_img);
++LV_IMG_DECLARE(cooldown_img);
++LV_IMG_DECLARE(delete_img);
++LV_IMG_DECLARE(emergency);
++LV_IMG_DECLARE(extrude);
++LV_IMG_DECLARE(extrude_img);
++LV_IMG_DECLARE(extruder);
++LV_IMG_DECLARE(fan);
++LV_IMG_DECLARE(fan_on);
++LV_IMG_DECLARE(filament_img);
++LV_IMG_DECLARE(fine_tune_img);
++LV_IMG_DECLARE(flow_down_img);
++LV_IMG_DECLARE(flow_up_img);
++LV_IMG_DECLARE(heater);
++LV_IMG_DECLARE(home);
++LV_IMG_DECLARE(home_z);
++LV_IMG_DECLARE(hourglass);
++LV_IMG_DECLARE(info_img);
++LV_IMG_DECLARE(inputshaper_img);
++LV_IMG_DECLARE(layers_img);
++LV_IMG_DECLARE(light_img);
++LV_IMG_DECLARE(limit_img);
++LV_IMG_DECLARE(load_filament_img);
++LV_IMG_DECLARE(motor_img);
++LV_IMG_DECLARE(motor_off_img);
++LV_IMG_DECLARE(move);
++LV_IMG_DECLARE(network_img);
++LV_IMG_DECLARE(pa_minus_img);
++LV_IMG_DECLARE(pa_plus_img);
++LV_IMG_DECLARE(pause_img);
++LV_IMG_DECLARE(print);
++LV_IMG_DECLARE(refresh_img);
++LV_IMG_DECLARE(resume);
++LV_IMG_DECLARE(retract_img);
++LV_IMG_DECLARE(sd_img);
++LV_IMG_DECLARE(speed_down_img);
++LV_IMG_DECLARE(speed_up_img);
++LV_IMG_DECLARE(spoolman_img);
++LV_IMG_DECLARE(unload_filament_img);
++LV_IMG_DECLARE(update_img);
++LV_IMG_DECLARE(z_closer);
++LV_IMG_DECLARE(z_farther);
++#ifndef ZBOLT
++LV_IMG_DECLARE(belts_calibration_img);
++LV_IMG_DECLARE(fan_off_img);
++LV_IMG_DECLARE(light_off);
++LV_IMG_DECLARE(power_devices_img);
++LV_IMG_DECLARE(sysinfo_img);
++#endif
++
++// names usable as "icon" in the layout
++static const std::map<std::string, const void *> ICONS = {
++  {"arrow_down", &arrow_down},
++  {"arrow_left", &arrow_left},
++  {"arrow_right", &arrow_right},
++  {"arrow_up", &arrow_up},
++  {"back", &back},
++  {"bed", &bed},
++  {"bedmesh", &bedmesh_img},
++  {"cancel", &cancel},
++  {"chart", &chart_img},
++  {"clock", &clock_img},
++  {"cooldown", &cooldown_img},
++  {"delete", &delete_img},
++  {"emergency", &emergency},
++  {"extrude", &extrude},
++  {"extrude_img", &extrude_img},
++  {"extruder", &extruder},
++  {"fan", &fan},
++  {"fan_on", &fan_on},
++  {"filament", &filament_img},
++  {"fine_tune", &fine_tune_img},
++  {"flow_down", &flow_down_img},
++  {"flow_up", &flow_up_img},
++  {"heater", &heater},
++  {"home", &home},
++  {"home_z", &home_z},
++  {"hourglass", &hourglass},
++  {"info", &info_img},
++  {"inputshaper", &inputshaper_img},
++  {"layers", &layers_img},
++  {"light", &light_img},
++  {"limit", &limit_img},
++  {"load", &load_filament_img},
++  {"load_filament", &load_filament_img},
++  {"motor", &motor_img},
++  {"motor_off", &motor_off_img},
++  {"move", &move},
++  {"network", &network_img},
++  {"pa_minus", &pa_minus_img},
++  {"pa_plus", &pa_plus_img},
++  {"pause", &pause_img},
++  {"print", &print},
++  {"refresh", &refresh_img},
++  {"resume", &resume},
++  {"retract", &retract_img},
++  {"sd", &sd_img},
++  {"speed_down", &speed_down_img},
++  {"speed_up", &speed_up_img},
++  {"spool", &spoolman_img},
++  {"spoolman", &spoolman_img},
++  {"tune", &fine_tune_img},
++  {"unload", &unload_filament_img},
++  {"unload_filament", &unload_filament_img},
++  {"update", &update_img},
++  {"z_closer", &z_closer},
++  {"z_farther", &z_farther},
++#ifndef ZBOLT
++  {"belts_calibration", &belts_calibration_img},
++  {"fan_off", &fan_off_img},
++  {"light_off", &light_off},
++  {"power", &power_devices_img},
++  {"power_devices", &power_devices_img},
++  {"sysinfo", &sysinfo_img},
++#endif
++};
++
++namespace Layout {
++
++static const int MAX_TRACKS = 8;
++
++static bool icon_by_name(const std::string &name, const void **img) {
++  const auto &it = ICONS.find(name);
++  if (it == ICONS.end()) return false;
++  *img = it->second;
++  return true;
++}
++
++static int get_int(const json &o, const char *key, int fallback, int lo, int hi) {
++  int v = fallback;
++  if (o.is_object() && o.contains(key) && o[key].is_number()) {
++    double d = o[key].get<double>();
++    v = d < lo ? lo : (d > hi ? hi : static_cast<int>(d));
++  }
++  return v < lo ? lo : (v > hi ? hi : v);
++}
++
++static std::string get_str(const json &o, const char *key) {
++  return o.is_object() && o.contains(key) && o[key].is_string() ? o[key].get<std::string>() : "";
++}
++
++static const json &root() {
++  static const json none;
++  json &l = Config::get_instance()->get_json("/layout");
++  return l.is_object() ? l : none;
++}
++
++static const json &screen_conf(const std::string &screen) {
++  static const json none;
++  const json &l = root();
++  if (l.is_object() && l.contains("screens") && l["screens"].is_object()
++      && l["screens"].contains(screen)) {
++    const json &s = l["screens"][screen];
++    if (s.is_object() && s.contains("items") && s["items"].is_array()) return s;
++  }
++  // format of the first release: the home screen sat directly in "layout"
++  if (screen == "home" && l.is_object() && l.contains("items") && l["items"].is_array()) return l;
++  return none;
++}
++
++Item button(const char *id, ButtonContainer &btn, ButtonContainer *twin) {
++  return {id, btn.get_container(), &btn, LV_GRID_ALIGN_STRETCH, LV_GRID_ALIGN_CENTER, twin};
++}
++
++Item widget(const char *id, lv_obj_t *obj, lv_grid_align_t align_x, lv_grid_align_t align_y) {
++  return {id, obj, NULL, align_x, align_y, NULL};
++}
++
++bool has(const std::string &screen) {
++  return screen_conf(screen).is_object();
++}
++
++bool has_item(const std::string &screen, const std::string &id) {
++  const json &s = screen_conf(screen);
++  if (!s.is_object()) return false;
++  for (const auto &it : s["items"]) {
++    if (get_str(it, "id") == id) return true;
++  }
++  return false;
++}
++
++// LVGL keeps the pointer, so tracks live as long as the program
++static const lv_coord_t *tracks(const json &s, const char *key, int count) {
++  static std::list<std::vector<lv_coord_t>> store;
++  std::vector<lv_coord_t> t;
++  const bool custom = s.contains(key) && s[key].is_array() && (int)s[key].size() == count;
++  for (int i = 0; i < count; i++) {
++    int fr = 1;
++    if (custom && s[key][i].is_number()) {
++      double d = s[key][i].get<double>();
++      fr = d < 1 ? 1 : (d > 50 ? 50 : static_cast<int>(d));
++    }
++    t.push_back(LV_GRID_FR(fr));
++  }
++  t.push_back(LV_GRID_TEMPLATE_LAST);
++  store.push_back(std::move(t));
++  return store.back().data();
++}
++
++static void place(lv_obj_t *obj, lv_obj_t *grid, const Item &item, int x, int y, int w, int h) {
++  if (lv_obj_get_parent(obj) != grid) lv_obj_set_parent(obj, grid);
++  lv_obj_clear_flag(obj, LV_OBJ_FLAG_FLOATING);
++  lv_obj_set_align(obj, LV_ALIGN_DEFAULT);
++  lv_obj_set_pos(obj, 0, 0);
++  lv_obj_set_grid_cell(obj, item.align_x, x, w, item.align_y, y, h);
++}
++
++static void decorate(ButtonContainer &btn, const json &conf, bool text_too) {
++  const std::string text = get_str(conf, "label");
++  if (text_too && !text.empty()) btn.set_text(text.c_str());
++  const void *img = NULL;
++  if (text_too && icon_by_name(get_str(conf, "icon"), &img)) btn.override_image(img);
++  uint32_t color;
++  if (ThemeConfig::parse_color(get_str(conf, "color"), color)) btn.set_icon_color(lv_color_hex(color));
++}
++
++static ButtonContainer *add_macro(lv_obj_t *grid, KWebSocketClient &ws, const json &conf) {
++  static std::vector<std::shared_ptr<ButtonContainer>> store;
++  const std::string gcode = get_str(conf, "gcode");
++  if (gcode.empty()) return NULL;
++  const std::string text = get_str(conf, "label");
++  const void *img = NULL;
++  if (!icon_by_name(get_str(conf, "icon"), &img)) icon_by_name("tune", &img);
++
++  KWebSocketClient *client = &ws;
++  auto b = std::make_shared<ButtonContainer>(grid, img, text.c_str(), (lv_event_cb_t)NULL, (void *)NULL,
++    "Run " + (text.empty() ? gcode : text) + "?",
++    [client, gcode]() {
++      spdlog::debug("layout macro: {}", gcode);
++      client->gcode_script(gcode);
++    });
++  store.push_back(b);
++
++  lv_obj_t *cont = b->get_container();
++  lv_obj_add_event_cb(cont, &ButtonContainer::_handle_callback, LV_EVENT_PRESSED, b.get());
++  lv_obj_add_event_cb(cont, &ButtonContainer::_handle_callback, LV_EVENT_RELEASED, b.get());
++  const bool confirm = conf.contains("confirm") && conf["confirm"].is_boolean() && conf["confirm"].get<bool>();
++  if (confirm) {
++    lv_obj_add_event_cb(cont, [](lv_event_t *e) {
++      ((ButtonContainer *)e->user_data)->handle_prompt();
++    }, LV_EVENT_CLICKED, b.get());
++  } else {
++    lv_obj_add_event_cb(cont, [](lv_event_t *e) {
++      ((ButtonContainer *)e->user_data)->run_callback();
++    }, LV_EVENT_CLICKED, b.get());
++  }
++  return b.get();
++}
++
++bool apply(const std::string &screen, lv_obj_t *grid, KWebSocketClient &ws,
++	   const std::vector<Item> &items, const std::string &keep) {
++  const json &s = screen_conf(screen);
++  if (!s.is_object()) return false;
++
++  const int cols = get_int(s, "cols", 4, 1, MAX_TRACKS);
++  const int rows = get_int(s, "rows", 3, 1, MAX_TRACKS);
++
++  lv_obj_set_layout(grid, LV_LAYOUT_GRID);
++  lv_obj_set_grid_dsc_array(grid, tracks(s, "col_fr", cols), tracks(s, "row_fr", rows));
++  lv_obj_set_grid_align(grid, LV_GRID_ALIGN_START, LV_GRID_ALIGN_START);
++  lv_obj_set_style_pad_all(grid, 6, 0);
++  lv_obj_set_style_pad_gap(grid, 4, 0);
++
++  // Panels toggle LV_OBJ_FLAG_HIDDEN on their own widgets, so items that are
++  // not in the layout go into a hidden parent rather than being flagged.
++  lv_obj_t *attic = lv_obj_create(grid);
++  lv_obj_add_flag(attic, LV_OBJ_FLAG_HIDDEN);
++
++  std::vector<std::string> placed;
++  for (const auto &conf : s["items"]) {
++    if (!conf.is_object()) continue;
++    const std::string id = get_str(conf, "id");
++    const int x = get_int(conf, "x", 0, 0, cols - 1);
++    const int y = get_int(conf, "y", 0, 0, rows - 1);
++    const int w = get_int(conf, "w", 1, 1, cols - x);
++    const int h = get_int(conf, "h", 1, 1, rows - y);
++
++    if (id == "macro") {
++      ButtonContainer *b = add_macro(grid, ws, conf);
++      if (b != NULL) {
++        place(b->get_container(), grid, button("macro", *b), x, y, w, h);
++        decorate(*b, conf, false);
++      }
++      continue;
++    }
++
++    auto it = std::find_if(items.begin(), items.end(), [&id](const Item &i) { return i.id == id; });
++    if (it == items.end()) {
++      spdlog::warn("layout {}: unknown item '{}'", screen, id);
++      continue;
++    }
++    if (std::find(placed.begin(), placed.end(), id) != placed.end()) continue;
++    placed.push_back(id);
++
++    place(it->obj, grid, *it, x, y, w, h);
++    if (it->btn != NULL) decorate(*it->btn, conf, true);
++    if (it->twin != NULL) {
++      place(it->twin->get_container(), grid, *it, x, y, w, h);
++      decorate(*it->twin, conf, false);
++    }
++  }
++
++  for (const auto &item : items) {
++    if (std::find(placed.begin(), placed.end(), item.id) != placed.end()) continue;
++    if (!keep.empty() && item.id == keep) {
++      if (lv_obj_get_parent(item.obj) != grid) lv_obj_set_parent(item.obj, grid);
++      lv_obj_add_flag(item.obj, LV_OBJ_FLAG_FLOATING);
++      lv_obj_align(item.obj, LV_ALIGN_BOTTOM_RIGHT, 0, 0);
++      lv_obj_move_foreground(item.obj);
++      continue;
++    }
++    lv_obj_set_parent(item.obj, attic);
++    if (item.twin != NULL) lv_obj_set_parent(item.twin->get_container(), attic);
++  }
++
++  spdlog::debug("layout {}: {} x {}, {} items", screen, cols, rows, placed.size());
++  return true;
++}
++
++lv_dir_t nav_dir() {
++  const std::string nav = get_str(root(), "nav");
++  if (nav == "right") return LV_DIR_RIGHT;
++  if (nav == "top") return LV_DIR_TOP;
++  if (nav == "bottom") return LV_DIR_BOTTOM;
++  return LV_DIR_LEFT;
++}
++
++void arrange_tabs(lv_obj_t *tabview, const std::vector<std::string> &ids,
++		  const std::vector<const char *> &symbols) {
++  const json &l = root();
++  if (!l.is_object() || !l.contains("tabs") || !l["tabs"].is_array()) return;
++
++  std::vector<size_t> order;
++  for (const auto &t : l["tabs"]) {
++    if (!t.is_string()) continue;
++    auto it = std::find(ids.begin(), ids.end(), t.get<std::string>());
++    if (it == ids.end()) continue;
++    size_t idx = it - ids.begin();
++    if (std::find(order.begin(), order.end(), idx) == order.end()) order.push_back(idx);
++  }
++  // the home screen is the only way to most panels, never lose it
++  if (std::find(order.begin(), order.end(), (size_t)0) == order.end()) order.insert(order.begin(), 0);
++
++  lv_obj_t *content = lv_tabview_get_content(tabview);
++  std::vector<lv_obj_t *> pages;
++  for (size_t i = 0; i < ids.size(); i++) pages.push_back(lv_obj_get_child(content, i));
++  for (size_t i = 0; i < order.size(); i++) lv_obj_move_to_index(pages[order[i]], i);
++
++  const bool vertical = (nav_dir() & LV_DIR_HOR) != 0;
++  static std::vector<const char *> map; // the button matrix keeps the pointer
++  map.clear();
++  for (size_t i = 0; i < order.size(); i++) {
++    if (vertical && i > 0) map.push_back("\n");
++    map.push_back(symbols[order[i]]);
++  }
++  map.push_back("");
++
++  lv_obj_t *btns = lv_tabview_get_tab_btns(tabview);
++  lv_btnmatrix_set_map(btns, map.data());
++  lv_btnmatrix_set_btn_ctrl_all(btns, LV_BTNMATRIX_CTRL_CHECKABLE | LV_BTNMATRIX_CTRL_CLICK_TRIG
++				| LV_BTNMATRIX_CTRL_NO_REPEAT);
++  lv_tabview_set_act(tabview, 0, LV_ANIM_OFF);
++}
++
++}
+diff --git a/src/layout.h b/src/layout.h
+new file mode 100644
+index 0000000..bee4222
+--- /dev/null
++++ b/src/layout.h
+@@ -0,0 +1,57 @@
++#ifndef __GUPPY_LAYOUT_H__
++#define __GUPPY_LAYOUT_H__
++
++#include "button_container.h"
++#include "websocket_client.h"
++#include "lvgl/lvgl.h"
++#include "hv/json.hpp"
++
++#include <string>
++#include <vector>
++
++// Optional screen arrangement, read from "layout" in guppyconfig.json.
++//
++//   "layout": {
++//     "nav": "left|right|top|bottom",
++//     "tabs": ["home", "macros", "console", "tune", "settings"],
++//     "screens": {
++//       "<screen>": { "cols": 4, "rows": 3, "col_fr": [..], "row_fr": [..],
++//                     "items": [ { "id", "x", "y", "w", "h", "label", "icon", "color",
++//                                  "gcode", "confirm" } ] }
++//     }
++//   }
++//
++// A screen without a valid entry keeps its stock arrangement.
++namespace Layout {
++
++struct Item {
++  std::string id;
++  lv_obj_t *obj;
++  ButtonContainer *btn;     // set for buttons: allows label/icon/color overrides
++  lv_grid_align_t align_x;
++  lv_grid_align_t align_y;
++  ButtonContainer *twin;    // second button sharing the cell (Pause/Resume)
++};
++
++Item button(const char *id, ButtonContainer &btn, ButtonContainer *twin = NULL);
++Item widget(const char *id, lv_obj_t *obj,
++	    lv_grid_align_t align_x = LV_GRID_ALIGN_STRETCH,
++	    lv_grid_align_t align_y = LV_GRID_ALIGN_STRETCH);
++
++// True when the config holds a usable arrangement for this screen.
++bool has(const std::string &screen);
++bool has_item(const std::string &screen, const std::string &id);
++
++// Moves every known item into `grid` and places it. Items missing from the
++// config are hidden for good; `keep` (the Back button) is always kept.
++bool apply(const std::string &screen, lv_obj_t *grid, KWebSocketClient &ws,
++	   const std::vector<Item> &items, const std::string &keep = "");
++
++lv_dir_t nav_dir();
++// Reorders/hides tabs. `ids`, `symbols` and tab pages are in creation order.
++void arrange_tabs(lv_obj_t *tabview, const std::vector<std::string> &ids,
++		  const std::vector<const char *> &symbols);
++
++}
++
++#endif // __GUPPY_LAYOUT_H__
+diff --git a/src/macro_item.cpp b/src/macro_item.cpp
+index 4d3aa7c..3e65187 100644
+--- a/src/macro_item.cpp
++++ b/src/macro_item.cpp
+@@ -1,4 +1,5 @@
+ #include "macro_item.h"
++#include "theme.h"
+ #include "spdlog/spdlog.h"
+ 
+ MacroItem::MacroItem(KWebSocketClient &c,
+@@ -46,7 +47,7 @@ MacroItem::MacroItem(KWebSocketClient &c,
+     lv_obj_set_style_text_color(hide_show, lv_palette_main(LV_PALETTE_GREEN), LV_PART_MAIN);
+   } else {
+     lv_label_set_text(hide_show, "    " LV_SYMBOL_EYE_CLOSE "    ");
+-    lv_obj_set_style_text_color(hide_show, lv_color_white(), LV_PART_MAIN);
++    lv_obj_set_style_text_color(hide_show, lv_color_hex(ThemeConfig::get_instance()->get_color("text_color", 0xffffff)), LV_PART_MAIN);
+   }
+ 
+   lv_obj_align(hide_show_cont, LV_ALIGN_LEFT_MID, 0, 0);
+@@ -182,7 +183,7 @@ void MacroItem::handle_hide_show(lv_event_t *e) {
+     } else {
+       lv_obj_clear_flag(cont, LV_OBJ_FLAG_HIDDEN);
+       lv_label_set_text(hide_show, "    " LV_SYMBOL_EYE_CLOSE "    ");
+-      lv_obj_set_style_text_color(hide_show, lv_color_white(), LV_PART_MAIN);
++      lv_obj_set_style_text_color(hide_show, lv_color_hex(ThemeConfig::get_instance()->get_color("text_color", 0xffffff)), LV_PART_MAIN);
+     }
+   }
+ }
+diff --git a/src/main_panel.cpp b/src/main_panel.cpp
+index d414648..afca6b4 100644
+--- a/src/main_panel.cpp
++++ b/src/main_panel.cpp
+@@ -1,5 +1,6 @@
+ #include "main_panel.h"
+ #include "state.h"
++#include "layout.h"
+ #include "lvgl/lvgl.h"
+ #include "spdlog/spdlog.h"
+ 
+@@ -14,7 +15,9 @@ LV_IMG_DECLARE(bed);
+ LV_IMG_DECLARE(fan);
+ LV_IMG_DECLARE(heater);
+ 
++
+ LV_FONT_DECLARE(materialdesign_font_40);
++
+ #define MACROS_SYMBOL "\xF3\xB1\xB2\x83"
+ #define CONSOLE_SYMBOL "\xF3\xB0\x86\x8D"
+ #define TUNE_SYMBOL "\xF3\xB1\x95\x82"
+@@ -29,7 +32,7 @@ MainPanel::MainPanel(KWebSocketClient &websocket,
+   , homing_panel(ws, lock)
+   , fan_panel(ws, lock)
+   , led_panel(ws, lock)    
+-  , tabview(lv_tabview_create(lv_scr_act(), LV_DIR_LEFT, 60))
++  , tabview(lv_tabview_create(lv_scr_act(), Layout::nav_dir(), 60))
+   , main_tab(lv_tabview_add_tab(tabview, HOME_SYMBOL))
+   , macros_tab(lv_tabview_add_tab(tabview, MACROS_SYMBOL))
+   , macros_panel(ws, lock, macros_tab)
+@@ -152,6 +155,9 @@ void MainPanel::create_panel() {
+   lv_obj_set_style_pad_all(setting_tab, 0, 0);
+ 
+   create_main(main_tab);
++
++  Layout::arrange_tabs(tabview, {"home", "macros", "console", "tune", "settings"},
++		       {HOME_SYMBOL, MACROS_SYMBOL, CONSOLE_SYMBOL, TUNE_SYMBOL, SETTING_SYMBOL});
+   
+ }
+ 
+@@ -230,6 +236,62 @@ void MainPanel::create_main(lv_obj_t * parent)
+     lv_chart_set_point_count(temp_chart, 5000);
+     lv_chart_set_zoom_x(temp_chart, 5000);
+     lv_obj_scroll_to_x(temp_chart, LV_COORD_MAX, LV_ANIM_OFF);
++
++    apply_custom_layout();
++}
++
++// Home screen arrangement from guppyconfig.json, see layout.h
++void MainPanel::apply_custom_layout() {
++  if (!Layout::has("home")) return;
++
++  // the axis labels are drawn left of the chart, a frame reserves room for them
++  lv_obj_t *chart_cont = lv_obj_create(main_cont);
++  lv_obj_clear_flag(chart_cont, LV_OBJ_FLAG_SCROLLABLE);
++  lv_obj_set_style_pad_all(chart_cont, 4, 0);
++  lv_obj_set_style_pad_left(chart_cont, lv_disp_get_hor_res(NULL) > 480 ? 50 : 36, 0);
++  lv_obj_set_parent(temp_chart, chart_cont);
++  lv_obj_set_size(temp_chart, LV_PCT(100), LV_PCT(100));
++  lv_obj_center(temp_chart);
++
++  lv_obj_add_flag(temp_cont, LV_OBJ_FLAG_SCROLLABLE);
++
++  std::vector<Layout::Item> items = {
++    Layout::widget("sensors", temp_cont),
++    Layout::widget("chart", chart_cont),
++    Layout::button("homing", homing_btn),
++    Layout::button("extrude", extrude_btn),
++    Layout::button("fans", action_btn),
++    Layout::button("led", led_btn),
++    Layout::button("print", print_btn)
++  };
++  // Without a cell of its own the job widget floats over the top left corner,
++  // as in the stock layout.
++  if (Layout::has_item("home", "job")) {
++    items.push_back(Layout::widget("job", print_status_panel.get_mini_container(),
++				   LV_GRID_ALIGN_START, LV_GRID_ALIGN_CENTER));
++  }
++  Layout::apply("home", main_cont, ws, items);
++  if (!Layout::has_item("home", "job")) {
++    lv_obj_align(print_status_panel.get_mini_container(), LV_ALIGN_TOP_LEFT, 0, -6);
++  }
++
++  // the newest samples are at the right end of the zoomed chart
++  lv_obj_update_layout(temp_chart);
++  lv_obj_scroll_to_x(temp_chart, LV_COORD_MAX, LV_ANIM_OFF);
++}
++
++// Centers a short sensor list vertically, keeps a long one scrollable from the top
++void MainPanel::center_sensors() {
++  if (!Layout::has("home")) return;
++  lv_obj_set_style_pad_top(temp_cont, 0, 0);
++  lv_obj_scroll_to_y(temp_cont, 0, LV_ANIM_OFF);
++  lv_obj_update_layout(temp_cont);
++  const uint32_t count = lv_obj_get_child_cnt(temp_cont);
++  if (count == 0) return;
++  const lv_coord_t used = lv_obj_get_y2(lv_obj_get_child(temp_cont, count - 1))
++    - lv_obj_get_y(lv_obj_get_child(temp_cont, 0));
++  const lv_coord_t room = lv_obj_get_content_height(temp_cont);
++  if (used < room) lv_obj_set_style_pad_top(temp_cont, (room - used) / 2, 0);
+ }
+ 
+ void MainPanel::create_sensors(json &temp_sensors) {
+@@ -269,6 +331,7 @@ void MainPanel::create_sensors(json &temp_sensors) {
+ 			   display_name.c_str(), color_code, controllable, false, numpad, key,
+         		   temp_chart, temp_series)});
+   }
++  center_sensors();
+ }
+ 
+ void MainPanel::create_fans(json &fans) {
+diff --git a/src/main_panel.h b/src/main_panel.h
+index 39f3191..c16fbb0 100644
+--- a/src/main_panel.h
++++ b/src/main_panel.h
+@@ -84,6 +84,8 @@ class MainPanel : public NotifyConsumer {
+ 
+  private:
+   void create_main(lv_obj_t *parent);
++  void apply_custom_layout();
++  void center_sensors();
+   KWebSocketClient &ws;
+   HomingPanel homing_panel;
+   FanPanel fan_panel;
+diff --git a/src/print_panel.cpp b/src/print_panel.cpp
+index ed5ebdd..f2c9081 100644
+--- a/src/print_panel.cpp
++++ b/src/print_panel.cpp
+@@ -1,6 +1,7 @@
+ #include "print_panel.h"
+ #include "file_panel.h"
+ #include "state.h"
++#include "layout.h"
+ #include "utils.h"
+ #include "spdlog/spdlog.h"
+ 
+@@ -102,6 +103,15 @@ PrintPanel::PrintPanel(KWebSocketClient &websocket, std::mutex &lock, PrintStatu
+   lv_obj_move_foreground(print_btn.get_container());
+   lv_obj_move_foreground(status_btn.get_container());      
+ 
++  if (Layout::apply("files", files_cont, ws, {
++	Layout::widget("list", left_cont),
++	Layout::widget("info", file_panel.get_container()),
++	Layout::button("status", status_btn), Layout::button("print", print_btn),
++	Layout::button("back", back_btn)
++      }, "back")) {
++    lv_obj_add_flag(file_view, LV_OBJ_FLAG_HIDDEN);
++  }
++
+   // prompt
+   lv_obj_add_flag(prompt_cont, LV_OBJ_FLAG_HIDDEN);  
+   lv_obj_set_size(prompt_cont, LV_PCT(100), LV_PCT(100));
+diff --git a/src/print_status_panel.cpp b/src/print_status_panel.cpp
+index 29555c4..9847382 100644
+--- a/src/print_status_panel.cpp
++++ b/src/print_status_panel.cpp
+@@ -2,6 +2,7 @@
+ #include "finetune_panel.h"
+ #include "state.h"
+ #include "utils.h"
++#include "layout.h"
+ #include "spdlog/spdlog.h"
+ 
+ 
+@@ -139,9 +140,26 @@ PrintStatusPanel::PrintStatusPanel(KWebSocketClient &websocket_client,
+   //row 2
+   lv_obj_set_grid_cell(buttons_cont, LV_GRID_ALIGN_CENTER, 0, 2, LV_GRID_ALIGN_CENTER, 1, 1);
+   
++  if (Layout::apply("status", status_cont, ws, {
++	Layout::widget("thumb", thumbnail_cont, LV_GRID_ALIGN_CENTER, LV_GRID_ALIGN_CENTER),
++	Layout::widget("details", detail_cont),
++	Layout::button("finetune", finetune_btn),
++	Layout::button("pause", pause_btn, &resume_btn),
++	Layout::button("cancel", cancel_btn),
++	Layout::button("stop", emergency_btn),
++	Layout::button("back", back_btn)
++      }, "back")) {
++    lv_obj_add_flag(buttons_cont, LV_OBJ_FLAG_HIDDEN);
++    lv_obj_add_flag(resume_btn.get_container(), LV_OBJ_FLAG_HIDDEN);
++  }
++
+   ws.register_notify_update(this);
+ }
+ 
++lv_obj_t *PrintStatusPanel::get_mini_container() {
++  return mini_print_status.get_container();
++}
++
+ PrintStatusPanel::~PrintStatusPanel() {
+   if (status_cont != NULL) {
+     lv_obj_del(status_cont);
+diff --git a/src/print_status_panel.h b/src/print_status_panel.h
+index 1817085..79842ce 100644
+--- a/src/print_status_panel.h
++++ b/src/print_status_panel.h
+@@ -23,6 +23,7 @@ class PrintStatusPanel : public NotifyConsumer {
+   void reset();
+   void populate();
+   void foreground();
++  lv_obj_t *get_mini_container();
+   void background();
+ 
+   void handle_metadata(const std::string &gcode_file, json &j);
+diff --git a/src/printertune_panel.cpp b/src/printertune_panel.cpp
+index 36acf1b..c68457f 100644
+--- a/src/printertune_panel.cpp
++++ b/src/printertune_panel.cpp
+@@ -1,5 +1,6 @@
+ #include "printertune_panel.h"
+ #include "state.h"
++#include "layout.h"
+ #include "spdlog/spdlog.h"
+ 
+ #include <experimental/filesystem>
+@@ -72,6 +73,13 @@ PrinterTunePanel::PrinterTunePanel(KWebSocketClient &c, std::mutex &l, lv_obj_t
+   lv_obj_set_grid_cell(tmc_status_btn.get_container(), LV_GRID_ALIGN_CENTER, 2, 1, LV_GRID_ALIGN_START, 2, 1);
+   lv_obj_set_grid_cell(power_devices_btn.get_container(), LV_GRID_ALIGN_CENTER, 3, 1, LV_GRID_ALIGN_START, 2, 1);
+   // lv_obj_set_grid_cell(restart_firmware_btn.get_container(), LV_GRID_ALIGN_CENTER, 3, 1, LV_GRID_ALIGN_START, 2, 1);
++
++  Layout::apply("tune", cont, c, {
++      Layout::button("bedmesh", bedmesh_btn), Layout::button("finetune", finetune_btn),
++      Layout::button("inputshaper", inputshaper_btn), Layout::button("belts", belts_calibration_btn),
++      Layout::button("limits", limits_btn), Layout::button("tmctune", tmc_tune_btn),
++      Layout::button("tmcstatus", tmc_status_btn), Layout::button("power", power_devices_btn)
++    });
+ }
+ 
+ PrinterTunePanel::~PrinterTunePanel() {
+diff --git a/src/sensor_container.cpp b/src/sensor_container.cpp
+index 5cc3cf9..66bb44d 100644
+--- a/src/sensor_container.cpp
++++ b/src/sensor_container.cpp
+@@ -1,6 +1,7 @@
+ #include "sensor_container.h"
+ #include "spdlog/spdlog.h"
+ 
++#include "theme.h"
+ #include <string>
+ 
+ SensorContainer::SensorContainer(KWebSocketClient &c,
+@@ -45,6 +46,10 @@ SensorContainer::SensorContainer(KWebSocketClient &c,
+     lv_obj_set_style_pad_all(sensor_cont, 0, 0);
+ 
+     lv_img_set_src(sensor_img, img);
++  if (ThemeConfig::get_instance()->has_color("icon_color")) {
++    lv_obj_set_style_img_recolor_opa(sensor_img, LV_OPA_100, 0);
++    lv_obj_set_style_img_recolor(sensor_img, lv_color_hex(ThemeConfig::get_instance()->get_color("icon_color", 0xffffff)), 0);
++  }
+     lv_obj_align(sensor_img, LV_ALIGN_LEFT_MID, 0, 0);
+ 
+     lv_label_set_text(sensor_label, text);
+diff --git a/src/setting_panel.cpp b/src/setting_panel.cpp
+index da53c49..19a3a10 100644
+--- a/src/setting_panel.cpp
++++ b/src/setting_panel.cpp
+@@ -1,5 +1,6 @@
+ #include "setting_panel.h"
+ #include "config.h"
++#include "layout.h"
+ #include "spdlog/spdlog.h"
+ #include "subprocess.hpp"
+ 
+@@ -67,7 +68,13 @@ SettingPanel::SettingPanel(KWebSocketClient &c, std::mutex &l, lv_obj_t *parent,
+   lv_obj_set_grid_cell(guppy_restart_btn.get_container(), LV_GRID_ALIGN_CENTER, 1, 1, LV_GRID_ALIGN_START, 2, 1);
+   lv_obj_set_grid_cell(guppy_update_btn.get_container(), LV_GRID_ALIGN_CENTER, 2, 1, LV_GRID_ALIGN_START, 2, 1);
+   lv_obj_set_grid_cell(printer_select_btn.get_container(), LV_GRID_ALIGN_CENTER, 3, 1, LV_GRID_ALIGN_START, 2, 1);
+-  
++
++  Layout::apply("settings", cont, ws, {
++      Layout::button("wifi", wifi_btn), Layout::button("restartklipper", restart_klipper_btn),
++      Layout::button("restartfw", restart_firmware_btn), Layout::button("system", sysinfo_btn),
++      Layout::button("spoolman", spoolman_btn), Layout::button("restartguppy", guppy_restart_btn),
++      Layout::button("updateguppy", guppy_update_btn), Layout::button("printers", printer_select_btn)
++    });
+ }
+ 
+ SettingPanel::~SettingPanel() {
+diff --git a/src/theme.cpp b/src/theme.cpp
+index 3129a59..247b701 100644
+--- a/src/theme.cpp
++++ b/src/theme.cpp
+@@ -45,3 +45,38 @@ void ThemeConfig::save() {
+   std::ofstream o(path);
+   o << std::setw(2) << data << std::endl;
+ }
++
++extern "C" {
++extern uint32_t guppy_color_background;
++extern uint32_t guppy_color_panel;
++extern uint32_t guppy_color_text;
++extern uint32_t guppy_color_line;
++}
++
++bool ThemeConfig::parse_color(const std::string &text, uint32_t &color) {
++  if (text.size() != 8 || text[0] != '0' || (text[1] != 'x' && text[1] != 'X')
++      || text.find_first_not_of("0123456789abcdefABCDEF", 2) != std::string::npos) {
++    return false;
++  }
++  color = std::stoul(text, nullptr, 16);
++  return true;
++}
++
++bool ThemeConfig::has_color(const std::string &key) {
++  uint32_t color;
++  return data.is_object() && data.contains(key) && data[key].is_string()
++    && parse_color(data[key].get<std::string>(), color);
++}
++
++uint32_t ThemeConfig::get_color(const std::string &key, uint32_t fallback) {
++  uint32_t color = fallback;
++  if (has_color(key)) parse_color(data[key].get<std::string>(), color);
++  return color;
++}
++
++void ThemeConfig::apply_palette() {
++  guppy_color_background = get_color("background_color", 0x15171A);
++  guppy_color_panel = get_color("panel_color", 0x282b30);
++  guppy_color_text = get_color("text_color", 0xfafafa);
++  guppy_color_line = get_color("line_color", 0x2f3237);
++}
+diff --git a/src/theme.h b/src/theme.h
+index 3e92b9b..cdbfe1e 100644
+--- a/src/theme.h
++++ b/src/theme.h
+@@ -31,6 +31,14 @@ public:
+ 
+   json &get_json(const std::string &json_path);
+ 
++  // optional "0xRRGGBB" entry; returns fallback when missing or malformed
++  uint32_t get_color(const std::string &key, uint32_t fallback);
++  bool has_color(const std::string &key);
++  // accepts exactly "0xRRGGBB"
++  static bool parse_color(const std::string &text, uint32_t &color);
++  // pushes background/panel/text/line colours into the LVGL default theme
++  void apply_palette();
++
+   void save();
+ 
+   static ThemeConfig *get_instance();
