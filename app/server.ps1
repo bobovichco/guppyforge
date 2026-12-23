@@ -19,12 +19,20 @@ function Write-Text($p, $t) {
 }
 function Test-Address($a) { $a -is [string] -and $a -match '\A[A-Za-z0-9][A-Za-z0-9.-]{0,62}\z' }
 function Test-Theme($n) { $n -is [string] -and $n -match '\A[A-Za-z0-9_-]{1,24}\z' }
-function Get-Address {
-  if (Test-Path -LiteralPath $Settings) {
-    try { $a = (ConvertFrom-Json (Read-Text $Settings)).address; if (Test-Address $a) { return $a } } catch {}
-  }
-  ''
+function Read-Settings {
+  if (Test-Path -LiteralPath $Settings) { try { return (ConvertFrom-Json (Read-Text $Settings)) } catch {} }
 }
+function Get-Address { $a = (Read-Settings).address; if (Test-Address $a) { return $a }; '' }
+function Get-Lang {
+  $l = (Read-Settings).lang
+  if ($l -ceq 'uk' -or $l -ceq 'en') { return $l }
+  if ((Get-UICulture).TwoLetterISOLanguageName -eq 'uk') { 'uk' } else { 'en' }
+}
+function Save-Settings { Write-Text $Settings (ConvertTo-Json @{ address = $script:Addr; lang = $script:Lang }) }
+$Addr = Get-Address
+$Lang = Get-Lang
+# Сторінка перекладає помилки сама, тому Fail завжди українською
+function L($uk, $en) { if ($script:Lang -eq 'en') { $en } else { $uk } }
 function Fail($m) { throw (New-Object System.InvalidOperationException($m)) }
 
 $Listener = New-Object System.Net.HttpListener
@@ -32,8 +40,8 @@ $Listener.Prefixes.Add($Url)
 try { $Listener.Start() } catch {
   $mine = $false
   try { $mine = (Invoke-WebRequest -UseBasicParsing -TimeoutSec 3 -Uri ($Url + 'ping')).Content -eq 'guppy' } catch {}
-  if ($mine) { Write-Host 'GuppyForge уже запущено, відкриваю.'; if (-not $NoBrowser) { Start-Process $Url }; exit 0 }
-  Write-Host "Не вдалося запустити на порту ${Port}: $($_.Exception.Message)"; Read-Host 'Enter, щоб закрити'; exit 1
+  if ($mine) { Write-Host (L 'GuppyForge уже запущено, відкриваю.' 'GuppyForge is already running, opening it.'); if (-not $NoBrowser) { Start-Process $Url }; exit 0 }
+  Write-Host ((L "Не вдалося запустити на порту ${Port}: " "Could not start on port ${Port}: ") + $_.Exception.Message); Read-Host (L 'Enter, щоб закрити' 'Enter to close'); exit 1
 }
 
 # Без цього ключа інші сайти у браузері не можуть нічого зберегти чи встановити
@@ -62,7 +70,7 @@ function Start-Job2($kind, $addr) {
       if (-not (Test-Path -LiteralPath (Join-Path $Printer $f))) { Fail "У папці printer немає файлу $f." }
     }
   }
-  Write-Text $Settings (ConvertTo-Json @{ address = $addr })
+  $script:Addr = $addr; Save-Settings
   try {
     $r = Invoke-WebRequest -UseBasicParsing -TimeoutSec 6 -Uri "http://${addr}:7125/printer/objects/query?print_stats"
     $body = $r.Content; if ($body -is [byte[]]) { $body = $Utf8.GetString($body) }
@@ -70,7 +78,7 @@ function Start-Job2($kind, $addr) {
   } catch { $state = '' }
   if ($state -eq 'printing' -or $state -eq 'paused') { Fail 'Зараз іде друк. Спробуйте після його завершення.' }
   $cmd = Join-Path $App 'remote.cmd'
-  $script:Job = Start-Process -FilePath $cmd -ArgumentList $kind, $addr -WorkingDirectory $Root -PassThru
+  $script:Job = Start-Process -FilePath $cmd -ArgumentList $kind, $addr, $Lang -WorkingDirectory $Root -PassThru
   [void]$script:Job.Handle
   $script:JobKind = $kind
 }
@@ -84,7 +92,7 @@ function Get-State {
   if (Test-Path -LiteralPath $Themes) {
     foreach ($f in Get-ChildItem -LiteralPath $Themes -Filter '*.json') { if (Test-Theme $f.BaseName) { $th[$f.BaseName] = Read-Text $f.FullName } }
   }
-  @{ config = $cfg; themes = $th; address = (Get-Address) }
+  @{ config = $cfg; themes = $th; address = $Addr }
 }
 
 function Send($ctx, $code, $type, $text) {
@@ -99,9 +107,9 @@ function Send($ctx, $code, $type, $text) {
 }
 
 Write-Host ''
-Write-Host '  GuppyForge працює.'
-Write-Host "  Якщо браузер не відкрився: $Url"
-Write-Host '  Не закривайте це вікно, поки користуєтесь GuppyForge.'
+Write-Host (L '  GuppyForge працює.' '  GuppyForge is running.')
+Write-Host (L "  Якщо браузер не відкрився: $Url" "  If the browser did not open: $Url")
+Write-Host (L '  Не закривайте це вікно, поки користуєтесь GuppyForge.' '  Keep this window open while you use GuppyForge.')
 Write-Host ''
 if (-not $NoBrowser) { Start-Process $Url }
 
@@ -111,7 +119,7 @@ while ($Listener.IsListening) {
     $q = $ctx.Request; $path = $q.Url.AbsolutePath; $m = $q.HttpMethod
     if ($q.UserHostName -ne "localhost:$Port") { Send $ctx 403 'text/plain' 'no'; continue }
     if ($m -eq 'GET' -and $path -eq '/') {
-      Send $ctx 200 'text/html' (Read-Text (Join-Path $Root 'guppy-constructor.html')).Replace('@@TOKEN@@', $Token); continue
+      Send $ctx 200 'text/html' (Read-Text (Join-Path $Root 'guppy-constructor.html')).Replace('@@TOKEN@@', $Token).Replace('@@LANG@@', $Lang); continue
     }
     if ($m -eq 'GET' -and $path -eq '/ping') { Send $ctx 200 'text/plain' 'guppy'; continue }
     if ($q.Headers['X-Guppy'] -ne $Token) { Send $ctx 403 'application/json' '{"error":"Оновіть сторінку (F5): програму перезапущено."}'; continue }
@@ -127,7 +135,8 @@ while ($Listener.IsListening) {
         $run = [bool]($Job -and -not $Job.HasExited)
         $out = @{ running = $run; kind = $JobKind; code = $(if ($Job -and -not $run) { $Job.ExitCode } else { $null }) }
       }
-      'POST /save' { Save-Files $d; Write-Host "  $(Get-Date -Format HH:mm:ss) збережено тему $($d.name) і guppyconfig.json" }
+      'POST /save' { Save-Files $d; Write-Host "  $(Get-Date -Format HH:mm:ss) $(L 'збережено:' 'saved:') $($d.name).json, guppyconfig.json" }
+      'POST /lang' { if ($d.lang -ceq 'uk' -or $d.lang -ceq 'en') { $Lang = $d.lang; Save-Settings } }
       'POST /theme' {
         if (-not (Test-Theme $d.name)) { Fail 'Неправильна назва теми.' }
         $f = Join-Path $Themes "$($d.name).json"
@@ -141,7 +150,7 @@ while ($Listener.IsListening) {
     if ($null -ne $out) { Send $ctx 200 'application/json' (ConvertTo-Json $out -Depth 5 -Compress) }
   } catch {
     $msg = $_.Exception.Message
-    Write-Host "  Помилка: $msg"
+    Write-Host (L "  Помилка: $msg" '  Error, see the message in the browser.')
     try { Send $ctx 400 'application/json' (ConvertTo-Json @{ error = $msg } -Compress) } catch {}
   }
 }

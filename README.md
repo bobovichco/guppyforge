@@ -1,63 +1,66 @@
 # GuppyForge
 
-Конструктор вигляду для [GuppyScreen](https://github.com/ballaswag/guppyscreen), сенсорного інтерфейсу Klipper на принтерах Creality. Складаєте екран мишею у браузері й одразу встановлюєте його на принтер.
+**English** | [Українською](#українською)
+
+A visual editor for [GuppyScreen](https://github.com/ballaswag/guppyscreen), the Klipper touch interface used on Creality printers. Arrange the screen with your mouse in the browser and install it on the printer right away.
 
 ![GuppyForge](docs/screenshot.png)
 
-## Можливості
+## Features
 
-- Розкладка восьми екранів: головний, Tune, налаштування, рух осей, екструдер, Fine Tune, файли, друк
-- Свої кнопки з G-code або макросом, за бажанням із підтвердженням
-- Підпис, іконка й колір кожної кнопки
-- Порядок і розташування вкладок, списки датчиків, вентиляторів і світла
-- Кольорові теми: готові, збережені, з файлу
-- Встановлення й повернення старого вигляду однією кнопкою
+- Layout of eight screens: home, Tune, settings, homing, extruder, Fine Tune, files, printing
+- Your own buttons that run G-code or a macro, with an optional confirmation
+- Label, icon and color of every button
+- Order and position of the tabs, lists of sensors, fans and lights
+- Color themes: built-in, saved, or loaded from a file
+- English and Ukrainian, with a switch at the top of the page
+- One button to install, one button to go back to the old look
 
-Стандартний GuppyScreen читає з теми лише два кольори, а розкладка зашита в його код. Тому тут є власна збірка, яка бере розкладку й решту кольорів із JSON.
+Stock GuppyScreen reads only two colors from a theme, and its layout is hardcoded. GuppyForge therefore ships its own build that reads the layout and the other colors from JSON.
 
-## Що потрібно
+## Requirements
 
-- Принтер зі встановленим GuppyScreen у версії для малих екранів і доступом root через SSH
-- Windows 10 або 11 з клієнтом OpenSSH
+- A printer with the small-screen version of GuppyScreen already installed, and root access over SSH
+- Windows 10 or 11 with the OpenSSH client
 
-Перевірено на Creality CR-10 SE. На інших моделях користуйтеся на власний ризик. На екрани від 800 пікселів інсталятор цю збірку не поставить.
+Tested on a Creality CR-10 SE. Use it on other models at your own risk. The installer refuses to put this build on screens of 800 pixels and up.
 
-## Як користуватися
+## Usage
 
-1. Завантажте репозиторій (**Code → Download ZIP**) і розпакуйте.
-2. Зробіть резервну копію принтера, замінивши адресу на свою:
+1. Download the repository (**Code → Download ZIP**) and unpack it.
+2. Back up the printer, using your own address:
    ```powershell
    ssh root@192.168.1.50 "tar czf /usr/data/backup.tgz -C / usr/data/guppyscreen usr/data/printer_data/config"
    scp -O root@192.168.1.50:/usr/data/backup.tgz .
    ```
-3. Скопіюйте в папку проєкту конфіг GuppyScreen:
+3. Copy the GuppyScreen config into the project folder:
    ```powershell
    scp -O root@192.168.1.50:/usr/data/guppyscreen/guppyconfig.json .
    ```
-4. Запустіть `start.cmd`. Чорне вікно не закривайте, поки працюєте.
-5. Складіть екран, унизу сторінки вкажіть адресу принтера й натисніть **«Встановити на принтер»**. Пароль root вводиться в окремому вікні й ніде не зберігається.
+4. Run `start.cmd`. Keep the black window open while you work.
+5. Arrange the screen, enter the printer address at the bottom of the page and press **Install on printer**. You type the root password in a separate window, and it is not stored anywhere.
 
-Калібрування дотику та інші налаштування принтера не змінюються. Під час друку встановлення не почнеться.
+Touch calibration and other printer settings stay as they are. Installation does not start during a print.
 
-## Повернути як було
+## Going back
 
-Кнопка **«Повернути старий вигляд»** або вручну:
+Press **Restore the old look**, or run:
 
 ```powershell
 ssh root@192.168.1.50 "sh /usr/data/guppy-custom/rollback.sh"
 ```
 
-Оригінал зберігається на принтері в `/usr/data/guppy-backup` під час першого встановлення.
+The first installation saves the original on the printer in `/usr/data/guppy-backup`.
 
-## Варто знати
+## Good to know
 
-- Підписи лише латиницею: у шрифті GuppyScreen немає кирилиці.
-- Кнопка **Update Guppy** на екрані замінить цю збірку офіційною. Щоб повернути свій вигляд, встановіть його ще раз.
-- Макроси, консоль і службові екрани (WiFi, Bed Mesh, Input Shaper, Limits, TMC, Power) змінюють лише кольори.
+- Labels must use Latin letters: the GuppyScreen font has no Cyrillic.
+- **Update Guppy** on the printer replaces this build with the official one. Install again to get your look back.
+- Macros, console and the service screens (WiFi, Bed Mesh, Input Shaper, Limits, TMC, Power) only change their colors.
 
-## Формат розкладки
+## Layout format
 
-Конструктор пише в `guppyconfig.json` розділ `layout`. Екрани, яких у ньому немає, лишаються стандартними.
+The editor writes a `layout` section into `guppyconfig.json`. Screens that are not listed there stay stock.
 
 ```json
 "layout": {
@@ -76,9 +79,89 @@ ssh root@192.168.1.50 "sh /usr/data/guppy-custom/rollback.sh"
 }
 ```
 
+Extra theme colors: `panel_color`, `background_color`, `text_color`, `line_color`, `icon_color`.
+
+## Building
+
+`printer/guppyscreen` is built from GuppyScreen (commit `07409cb`) with the patches in `source`. To rebuild it on Linux:
+
+```bash
+bash source/build.sh
+```
+
+## License
+
+[GPL-3.0](LICENSE), same as GuppyScreen. GuppyScreen is made by [ballaswag](https://github.com/ballaswag). The icons come from GuppyScreen and [Material Design Icons](https://pictogrammers.com/library/mdi/) (Apache 2.0).
+
+This is an unofficial project, not affiliated with Creality or the authors of GuppyScreen.
+
+---
+
+## Українською
+
+Конструктор вигляду для [GuppyScreen](https://github.com/ballaswag/guppyscreen), сенсорного інтерфейсу Klipper на принтерах Creality. Складаєте екран мишею у браузері й одразу встановлюєте його на принтер.
+
+### Можливості
+
+- Розкладка восьми екранів: головний, Tune, налаштування, рух осей, екструдер, Fine Tune, файли, друк
+- Свої кнопки з G-code або макросом, за бажанням із підтвердженням
+- Підпис, іконка й колір кожної кнопки
+- Порядок і розташування вкладок, списки датчиків, вентиляторів і світла
+- Кольорові теми: готові, збережені, з файлу
+- Українська й англійська мови, перемикач угорі сторінки
+- Встановлення й повернення старого вигляду однією кнопкою
+
+Стандартний GuppyScreen читає з теми лише два кольори, а розкладка зашита в його код. Тому тут є власна збірка, яка бере розкладку й решту кольорів із JSON.
+
+### Що потрібно
+
+- Принтер зі встановленим GuppyScreen у версії для малих екранів і доступом root через SSH
+- Windows 10 або 11 з клієнтом OpenSSH
+
+Перевірено на Creality CR-10 SE. На інших моделях користуйтеся на власний ризик. На екрани від 800 пікселів інсталятор цю збірку не поставить.
+
+### Як користуватися
+
+1. Завантажте репозиторій (**Code → Download ZIP**) і розпакуйте.
+2. Зробіть резервну копію принтера, замінивши адресу на свою:
+   ```powershell
+   ssh root@192.168.1.50 "tar czf /usr/data/backup.tgz -C / usr/data/guppyscreen usr/data/printer_data/config"
+   scp -O root@192.168.1.50:/usr/data/backup.tgz .
+   ```
+3. Скопіюйте в папку проєкту конфіг GuppyScreen:
+   ```powershell
+   scp -O root@192.168.1.50:/usr/data/guppyscreen/guppyconfig.json .
+   ```
+4. Запустіть `start.cmd`. Чорне вікно не закривайте, поки працюєте.
+5. Складіть екран, унизу сторінки вкажіть адресу принтера й натисніть **«Встановити на принтер»**. Пароль root вводиться в окремому вікні й ніде не зберігається.
+
+Калібрування дотику та інші налаштування принтера не змінюються. Під час друку встановлення не почнеться.
+
+### Повернути як було
+
+Кнопка **«Повернути старий вигляд»** або вручну:
+
+```powershell
+ssh root@192.168.1.50 "sh /usr/data/guppy-custom/rollback.sh"
+```
+
+Оригінал зберігається на принтері в `/usr/data/guppy-backup` під час першого встановлення.
+
+### Варто знати
+
+- Підписи лише латиницею: у шрифті GuppyScreen немає кирилиці.
+- Кнопка **Update Guppy** на екрані замінить цю збірку офіційною. Щоб повернути свій вигляд, встановіть його ще раз.
+- Макроси, консоль і службові екрани (WiFi, Bed Mesh, Input Shaper, Limits, TMC, Power) змінюють лише кольори.
+
+### Формат розкладки
+
+Конструктор пише в `guppyconfig.json` розділ `layout`. Екрани, яких у ньому немає, лишаються стандартними.
+
+Приклад є в [англійській частині](#layout-format).
+
 Додаткові кольори теми: `panel_color`, `background_color`, `text_color`, `line_color`, `icon_color`.
 
-## Збирання
+### Збирання
 
 Файл `printer/guppyscreen` зібрано з GuppyScreen (коміт `07409cb`) з патчами з папки `source`. Відтворити збірку можна на Linux:
 
@@ -86,7 +169,7 @@ ssh root@192.168.1.50 "sh /usr/data/guppy-custom/rollback.sh"
 bash source/build.sh
 ```
 
-## Ліцензія
+### Ліцензія
 
 [GPL-3.0](LICENSE), як і GuppyScreen. Автор GuppyScreen: [ballaswag](https://github.com/ballaswag). Іконки взято з GuppyScreen і [Material Design Icons](https://pictogrammers.com/library/mdi/) (Apache 2.0).
 
