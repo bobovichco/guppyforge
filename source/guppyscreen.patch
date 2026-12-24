@@ -132,6 +132,60 @@ index 999fed4..458830c 100644
  }
  
  ExtruderPanel::~ExtruderPanel() {
+diff --git a/src/fan_panel.cpp b/src/fan_panel.cpp
+index da6a3e8..f436389 100644
+--- a/src/fan_panel.cpp
++++ b/src/fan_panel.cpp
+@@ -75,6 +75,7 @@ void FanPanel::create_fans(json &f) {
+     auto fptr = std::make_shared<SliderContainer>(fans_cont, display_name.c_str(), &cancel, "Off",
+ 						  &fan_on, "Max", fan_cb, this);
+     fans.insert({key, fptr});
++    fan_conf[key] = fan.value();
+     // lv_obj_set_grid_cell(fptr->get_container(), LV_GRID_ALIGN_CENTER, 0, 1, LV_GRID_ALIGN_CENTER, rowidx++, 1);
+   }
+ 
+@@ -123,14 +124,16 @@ void FanPanel::handle_fan_update(lv_event_t *event) {
+   lv_obj_t *obj = lv_event_get_target(event);
+ 
+   if (lv_event_get_code(event) == LV_EVENT_RELEASED) {
+-    double pct = 255 * (double)lv_slider_get_value(obj) / 100.0;
++    const int pct = lv_slider_get_value(obj);
+ 
+-    spdlog::trace("updating fan speed to {}", pct);
++    spdlog::trace("updating fan speed to {}%", pct);
+     for (auto &f : fans) {
+       if (obj == f.second->get_slider()) {
+ 	std::string fan_name = KUtils::get_obj_name(f.first);
+       	spdlog::trace("update fan {}", fan_name);
+-	ws.gcode_script(fmt::format(fmt::format("SET_PIN PIN={} VALUE={}", fan_name, pct)));
++	const auto range = KUtils::pin_range(f.first, fan_conf[f.first], 255);
++	ws.gcode_script(fmt::format("SET_PIN PIN={} VALUE={}", fan_name, range.value(pct)));
++	if (range.on_off) f.second->update_value(range.snap(pct));
+ 	break;
+       }
+     }
+@@ -146,7 +149,8 @@ void FanPanel::handle_fan_update(lv_event_t *event) {
+       } else if (obj == f.second->get_max()) {
+ 	std::string fan_name = KUtils::get_obj_name(f.first);
+ 	spdlog::trace("turning fan to max {}", fan_name);
+-	ws.gcode_script(fmt::format("SET_PIN PIN={} VALUE=255", fan_name));
++	ws.gcode_script(fmt::format("SET_PIN PIN={} VALUE={}", fan_name,
++				    KUtils::pin_range(f.first, fan_conf[f.first], 255).value(100)));
+ 	f.second->update_value(100);
+ 	break;
+       }
+diff --git a/src/fan_panel.h b/src/fan_panel.h
+index 9346782..76cb2a5 100644
+--- a/src/fan_panel.h
++++ b/src/fan_panel.h
+@@ -52,6 +52,7 @@ class FanPanel : public NotifyConsumer {
+   lv_obj_t *fanpanel_cont;
+   lv_obj_t *fans_cont;
+   std::map<std::string, std::shared_ptr<SliderContainer>> fans;
++  std::map<std::string, json> fan_conf;
+   /* SliderContainer fan0; */
+   /* SliderContainer fan1; */
+   /* SliderContainer fan2; */
 diff --git a/src/finetune_panel.cpp b/src/finetune_panel.cpp
 index f00c5cd..ecd02b1 100644
 --- a/src/finetune_panel.cpp
@@ -710,6 +764,61 @@ index 0000000..bee4222
 +}
 +
 +#endif // __GUPPY_LAYOUT_H__
+diff --git a/src/led_panel.cpp b/src/led_panel.cpp
+index ec5467b..232685e 100644
+--- a/src/led_panel.cpp
++++ b/src/led_panel.cpp
+@@ -79,6 +79,7 @@ void LedPanel::init(json &l) {
+     auto lptr = std::make_shared<SliderContainer>(leds_cont, display_name.c_str(), &cancel, "Off",
+ 						  &light_img, "Max", led_cb, this);
+     leds.insert({key, lptr});
++    led_conf[key] = led.value();
+   }
+ 
+   if (leds.size() > 3) {
+@@ -129,15 +130,17 @@ void LedPanel::handle_led_update(lv_event_t *event) {
+   lv_obj_t *obj = lv_event_get_target(event);
+ 
+   if (lv_event_get_code(event) == LV_EVENT_RELEASED) {
+-    double pct = (double)lv_slider_get_value(obj) / 100.0;
++    const int pct = lv_slider_get_value(obj);
+ 
+-    spdlog::trace("updating led brightness to {}", pct);
++    spdlog::trace("updating led brightness to {}%", pct);
+ 
+     for (auto &l : leds) {
+       if (obj == l.second->get_slider()) {
+ 	std::string led_name = KUtils::get_obj_name(l.first);
+       	spdlog::trace("update led {}", led_name);
+-	ws.gcode_script(fmt::format(fmt::format("SET_PIN PIN={} VALUE={}", led_name, pct)));
++	const auto range = KUtils::pin_range(l.first, led_conf[l.first], 1);
++	ws.gcode_script(fmt::format("SET_PIN PIN={} VALUE={}", led_name, range.value(pct)));
++	if (range.on_off) l.second->update_value(range.snap(pct));
+ 	break;
+       }
+     }
+@@ -154,7 +157,8 @@ void LedPanel::handle_led_update(lv_event_t *event) {
+       } else if (obj == l.second->get_max()) {
+ 	std::string led_name = KUtils::get_obj_name(l.first);
+ 	spdlog::trace("turning led to max {}", led_name);
+-	ws.gcode_script(fmt::format("SET_PIN PIN={} VALUE=1", led_name));
++	ws.gcode_script(fmt::format("SET_PIN PIN={} VALUE={}", led_name,
++				    KUtils::pin_range(l.first, led_conf[l.first], 1).value(100)));
+ 	l.second->update_value(100);
+ 	break;
+       }
+diff --git a/src/led_panel.h b/src/led_panel.h
+index 1f0fdd1..61c7232 100644
+--- a/src/led_panel.h
++++ b/src/led_panel.h
+@@ -45,6 +45,7 @@ class LedPanel : public NotifyConsumer {
+   lv_obj_t *ledpanel_cont;
+   lv_obj_t *leds_cont;
+   std::map<std::string, std::shared_ptr<SliderContainer>> leds;
++  std::map<std::string, json> led_conf;
+   ButtonContainer back_btn;
+ 
+ };
 diff --git a/src/macro_item.cpp b/src/macro_item.cpp
 index 4d3aa7c..3e65187 100644
 --- a/src/macro_item.cpp
@@ -1077,3 +1186,71 @@ index 3e92b9b..cdbfe1e 100644
    void save();
  
    static ThemeConfig *get_instance();
+diff --git a/src/utils.cpp b/src/utils.cpp
+index 4dffb7f..02d5cbc 100644
+--- a/src/utils.cpp
++++ b/src/utils.cpp
+@@ -1,3 +1,4 @@
++#include "utils.h"
+ #include "hv/requests.h"
+ #include "hv/hurl.h"
+ #include "config.h"
+@@ -206,6 +207,35 @@ namespace KUtils {
+     return id.substr(pos + 1);
+   }
+ 
++  std::string PinRange::value(int percent) const {
++    return fmt::format("{:g}", max * snap(percent) / 100.0);
++  }
++
++  PinRange pin_range(const std::string &id, const nlohmann::json &conf, double stock_max) {
++    if (conf.is_object()) {
++      if (conf.contains("on_off") && conf["on_off"].is_boolean() && conf["on_off"].get<bool>()) {
++        return {1, true};
++      }
++      if (conf.contains("max") && conf["max"].is_number() && conf["max"].get<double>() > 0) {
++        return {conf["max"].get<double>(), false};
++      }
++    }
++
++    // Klipper lists section names in lower case here
++    std::string key = id;
++    std::transform(key.begin(), key.end(), key.begin(), [](unsigned char c) { return std::tolower(c); });
++    const nlohmann::json settings = State::get_instance()
++      ->get_data("/printer_state/configfile/settings"_json_pointer);
++    if (settings.is_object() && settings.contains(key) && settings[key].is_object()) {
++      const nlohmann::json &pin = settings[key];
++      const bool pwm = !pin.contains("pwm") || !pin["pwm"].is_boolean() || pin["pwm"].get<bool>();
++      if (!pwm) return {1, true};
++      const double scale = pin.contains("scale") && pin["scale"].is_number() ? pin["scale"].get<double>() : 1;
++      return {scale > 0 ? scale : 1, false};
++    }
++    return {stock_max, false};
++  }
++
+   std::string to_title(std::string s) {
+     bool last = true;
+     for (char& c : s) {
+diff --git a/src/utils.h b/src/utils.h
+index e16a745..8eadc87 100644
+--- a/src/utils.h
++++ b/src/utils.h
+@@ -32,6 +32,18 @@ namespace KUtils {
+   std::vector<std::string> split(const std::string &s, char delim);
+ 
+   std::string get_obj_name(const std::string &id);
++
++  // Value range of an output_pin, for SET_PIN
++  struct PinRange {
++    double max;     // VALUE at 100%
++    bool on_off;    // no PWM: accepts only 0 and max
++    std::string value(int percent) const;
++    int snap(int percent) const { return on_off ? (percent >= 50 ? 100 : 0) : percent; }
++  };
++  // `conf` is the fan/led entry from guppyconfig.json: "max": <number> or
++  // "on_off": true. Without them the range comes from Klipper's own config,
++  // and from stock_max when that is not available.
++  PinRange pin_range(const std::string &id, const nlohmann::json &conf, double stock_max);
+   std::string to_title(std::string s);
+   std::string eta_string(int64_t s);
+   size_t bytes_to_mb(size_t s);

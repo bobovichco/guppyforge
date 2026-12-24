@@ -6,3 +6,6 @@ printer/themes/*.json
 backup*.tgz
 *.tmp
 README.txt
+# Копії розділів принтера і свої картинки
+rtos*.bin
+*_boot.jpg

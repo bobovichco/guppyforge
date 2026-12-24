@@ -10,9 +10,12 @@ A visual editor for [GuppyScreen](https://github.com/ballaswag/guppyscreen), the
 
 - Layout of eight screens: home, Tune, settings, homing, extruder, Fine Tune, files, printing
 - Your own buttons that run G-code or a macro, with an optional confirmation
+- See which command each stock button sends, and use it as a ready-made command for your own
 - Label, icon and color of every button
 - Order and position of the tabs, lists of sensors, fans and lights
+- Value range of every fan: 0–255, 0–1, on/off, or taken from Klipper's own config
 - Color themes: built-in, saved, or loaded from a file
+- Your own boot logo on the CR-10 SE, and the original back with one button
 - English and Ukrainian, with a switch at the top of the page
 - One button to install, one button to go back to the old look
 
@@ -52,6 +55,18 @@ ssh root@192.168.1.50 "sh /usr/data/guppy-custom/rollback.sh"
 
 The first installation saves the original on the printer in `/usr/data/guppy-backup`.
 
+## Boot logo
+
+CR-10 SE only. In **Boot logo**, choose a picture or draw one, and press **Write the logo**. It replaces both pictures shown before GuppyScreen appears: the one inside the boot program and the one Linux shows after it. **Restore CREALITY** brings the originals back.
+
+- A small editor is built in: move, scale and turn the picture, draw with a brush and shapes, erase, add text, undo.
+- The picture becomes 480×272 and has to fit into 10,899 bytes, so simple shapes and lettering work best. The preview shows the final result.
+- The script checks the model, the firmware image and the picture before writing, reads the result back, and undoes a bad write. If the firmware is unknown, it changes only the second picture.
+- **Do not switch the printer off while it writes.** A damaged boot program stops the printer before Linux, and it then has to be recovered over USB with the BOOT and RESET buttons on the screen's board.
+- A firmware update can bring the CREALITY logo back.
+
+What is known about the boot program comes from [nocry](https://github.com/destinal/nocry).
+
 ## Good to know
 
 - Labels must use Latin letters: the GuppyScreen font has no Cyrillic.
@@ -81,6 +96,15 @@ The editor writes a `layout` section into `guppyconfig.json`. Screens that are n
 
 Extra theme colors: `panel_color`, `background_color`, `text_color`, `line_color`, `icon_color`.
 
+Fans on an `output_pin` can have a value range in the `fans` list. Without it the range comes from `scale` and `pwm` in the Klipper config.
+
+```json
+"fans": [
+  { "id": "output_pin fan0", "display_name": "Toolhead", "max": 255 },
+  { "id": "output_pin MainBoardFan", "display_name": "Board", "on_off": true }
+]
+```
+
 ## Building
 
 `printer/guppyscreen` is built from GuppyScreen (commit `07409cb`) with the patches in `source`. To rebuild it on Linux:
@@ -105,9 +129,12 @@ This is an unofficial project, not affiliated with Creality or the authors of Gu
 
 - Розкладка восьми екранів: головний, Tune, налаштування, рух осей, екструдер, Fine Tune, файли, друк
 - Свої кнопки з G-code або макросом, за бажанням із підтвердженням
+- Видно, яку команду надсилає кожна стандартна кнопка, і її можна взяти для своєї
 - Підпис, іконка й колір кожної кнопки
 - Порядок і розташування вкладок, списки датчиків, вентиляторів і світла
+- Діапазон значень кожного вентилятора: 0–255, 0–1, увімкнено/вимкнено або з налаштувань Klipper
 - Кольорові теми: готові, збережені, з файлу
+- Своє лого завантаження на CR-10 SE і повернення рідного однією кнопкою
 - Українська й англійська мови, перемикач угорі сторінки
 - Встановлення й повернення старого вигляду однією кнопкою
 
@@ -146,6 +173,18 @@ ssh root@192.168.1.50 "sh /usr/data/guppy-custom/rollback.sh"
 ```
 
 Оригінал зберігається на принтері в `/usr/data/guppy-backup` під час першого встановлення.
+
+### Лого завантаження
+
+Лише для CR-10 SE. У розділі **«Лого завантаження»** виберіть або намалюйте картинку й натисніть **«Записати лого»**. Замінюються обидві заставки, які видно до появи GuppyScreen: та, що в програмі завантаження, і та, яку після неї показує Linux. Кнопка **«Повернути CREALITY»** повертає рідні.
+
+- Є простий редактор: рухати, масштабувати й повертати картинку, малювати пензлем і фігурами, стирати, додавати написи, скасовувати кроки.
+- Картинка стає 480×272 і має вміститися в 10 899 байтів, тому найкраще виглядають прості форми й написи. На зразку видно кінцевий результат.
+- Перед записом скрипт перевіряє модель, образ прошивки й картинку, після запису перечитує результат і скасовує невдалий запис. Якщо прошивка йому невідома, він змінює лише другу заставку.
+- **Не вимикайте принтер під час запису.** З пошкодженою програмою завантаження він зупиниться ще до Linux, і відновлювати доведеться через USB кнопками BOOT і RESET на платі екрана.
+- Оновлення прошивки може повернути лого CREALITY.
+
+Відомості про програму завантаження взято з проєкту [nocry](https://github.com/destinal/nocry).
 
 ### Варто знати
 

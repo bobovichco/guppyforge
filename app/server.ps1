@@ -62,6 +62,20 @@ function Save-Files($d) {
   Write-Text $cfg $d.config
 }
 
+# Лого завантаження: скрипт для принтера разом із картинкою; ssh передає його одним файлом
+function Save-Logo($d) {
+  if ('install', 'restore', 'status' -cnotcontains $d.action) { Fail 'Неправильна дія.' }
+  $jpg = ''; $sum = ''
+  if ($d.action -eq 'install') {
+    if ($d.jpg -isnot [string] -or $d.jpg.Length -gt 14600 -or $d.jpg -notmatch '\A[A-Za-z0-9+/]{100,}={0,2}\z') { Fail 'Картинка має непідхожий формат.' }
+    $jpg = $d.jpg
+    $sum = -join ([Security.Cryptography.MD5]::Create().ComputeHash([Convert]::FromBase64String($jpg)) | ForEach-Object { $_.ToString('x2') })
+  }
+  $re = 'False'; if ($d.reboot -eq $true) { $re = 'True' }
+  $py = (Read-Text (Join-Path $App 'bootlogo.py')).Replace("`r`n", "`n")
+  Write-Text (Join-Path $App 'bootlogo.tmp') ($py + "`nmain('$($d.action)', '$Lang', $re, '$jpg', '$sum')`n")
+}
+
 function Start-Job2($kind, $addr) {
   if ($script:Job -and -not $script:Job.HasExited) { Fail 'Вікно встановлення вже відкрите. Завершіть його.' }
   if (-not (Test-Address $addr)) { Fail 'Неправильна адреса принтера.' }
@@ -81,6 +95,25 @@ function Start-Job2($kind, $addr) {
   $script:Job = Start-Process -FilePath $cmd -ArgumentList $kind, $addr, $Lang -WorkingDirectory $Root -PassThru
   [void]$script:Job.Handle
   $script:JobKind = $kind
+}
+
+# Вентилятори й піни принтера з Moonraker, щоб показати точні команди й підказати ID
+function Get-Pins($addr) {
+  if (-not (Test-Address $addr)) { Fail 'Неправильна адреса принтера.' }
+  $u = "http://${addr}:7125/printer/objects/"
+  $r = @()
+  foreach ($p in 'query?configfile', 'list') {
+    try { $r += (Invoke-RestMethod -TimeoutSec 5 -Uri ($u + $p)).result } catch { Fail 'Принтер не відповідає.' }
+  }
+  $set = $r[0].status.configfile.settings
+  $pins = @{}
+  foreach ($n in $r[1].objects) {
+    if ($n -notmatch '^(output_pin |fan$|fan_generic |led |extruder|heater_bed$|heater_generic |temperature_sensor |temperature_fan )') { continue }
+    $x = $set.($n.ToLowerInvariant())
+    $scale = 1; if ($x -and $x.scale) { $scale = [double]$x.scale }
+    $pins[$n] = @{ max = $scale; on_off = [bool]($n -like 'output_pin *' -and $x -and $x.pwm -eq $false) }
+  }
+  @{ pins = $pins }
 }
 
 function Get-State {
@@ -136,6 +169,7 @@ while ($Listener.IsListening) {
         $out = @{ running = $run; kind = $JobKind; code = $(if ($Job -and -not $run) { $Job.ExitCode } else { $null }) }
       }
       'POST /save' { Save-Files $d; Write-Host "  $(Get-Date -Format HH:mm:ss) $(L 'збережено:' 'saved:') $($d.name).json, guppyconfig.json" }
+      'POST /pins' { $out = Get-Pins $d.address }
       'POST /lang' { if ($d.lang -ceq 'uk' -or $d.lang -ceq 'en') { $Lang = $d.lang; Save-Settings } }
       'POST /theme' {
         if (-not (Test-Theme $d.name)) { Fail 'Неправильна назва теми.' }
@@ -144,6 +178,7 @@ while ($Listener.IsListening) {
         else { [void](ConvertFrom-Json $d.theme); [void][IO.Directory]::CreateDirectory($Themes); Write-Text $f $d.theme }
       }
       'POST /install' { Save-Files $d; Start-Job2 'install' $d.address }
+      'POST /logo' { if ($Job -and -not $Job.HasExited) { Fail 'Вікно встановлення вже відкрите. Завершіть його.' }; Save-Logo $d; Start-Job2 "logo-$($d.action)" $d.address }
       'POST /rollback' { Start-Job2 'rollback' $d.address }
       default { Send $ctx 404 'application/json' '{"error":"404"}'; $out = $null }
     }
