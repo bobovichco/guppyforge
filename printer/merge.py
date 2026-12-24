@@ -1,5 +1,5 @@
-# Переносить у наявний guppyconfig.json лише те, що задає конструктор.
-# Решта (калібрування дотику, сон екрана тощо) лишається з принтера.
+# Copies only what the editor sets into the existing guppyconfig.json.
+# The rest (touch calibration, display sleep and so on) stays from the printer.
 import json, os, sys
 
 live_path, new_path = sys.argv[1:3]

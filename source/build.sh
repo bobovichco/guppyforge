@@ -1,6 +1,6 @@
 #!/bin/bash
-# Збирає printer/guppyscreen з вихідного коду GuppyScreen і патчів із цієї папки.
-# Потрібні: Linux x86-64, git, make, cmake, curl. Запуск: bash source/build.sh
+# Builds printer/guppyscreen from the GuppyScreen source and the patches in this folder.
+# Needs Linux x86-64, git, make, cmake, curl. Run: bash source/build.sh
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 work=${1:-$PWD/guppy-build}
@@ -13,7 +13,7 @@ if [ ! -d guppyscreen ]; then
   git submodule update --init
   git -C lv_drivers apply ../patches/0001-lv_driver_fb_ioctls.patch
   git -C spdlog apply ../patches/0002-spdlog_fmt_initializer_list.patch
-  # lvgl.patch уже містить 0003-lvgl-dpi-text-scale.patch
+  # lvgl.patch already contains 0003-lvgl-dpi-text-scale.patch
   git -C lvgl apply "$here/lvgl.patch"
   git apply "$here/guppyscreen.patch"
   cd ..
@@ -34,4 +34,4 @@ make libhv.a
 make libspdlog.a
 make -j"$(nproc)"
 mips-linux-gnu-strip -o "$here/../printer/guppyscreen" build/bin/guppyscreen
-echo "Готово: printer/guppyscreen"
+echo "Done: printer/guppyscreen"

@@ -1,10 +1,10 @@
 #!/bin/sh
-# Повертає GuppyScreen, який був до першого запуску install.sh
+# Restores the GuppyScreen that was there before the first run of install.sh
 G=/usr/data/guppyscreen
 B=/usr/data/guppy-backup
-# Друге повідомлення англійською, коли GF_LANG=en
+# English unless GF_LANG=uk
 export GF_LANG
-say() { if [ "$GF_LANG" = en ]; then echo "$2"; else echo "$1"; fi; }
+say() { if [ "$GF_LANG" = uk ]; then echo "$1"; else echo "$2"; fi; }
 [ -f "$B/guppyscreen" ] && [ -f "$B/guppyconfig.json" ] || { say "Копії в $B немає." "There is no backup in $B."; exit 1; }
 /etc/init.d/S99guppyscreen stop; sleep 2
 cp -p "$B/guppyscreen" "$G/guppyscreen.new" && mv "$G/guppyscreen.new" "$G/guppyscreen"

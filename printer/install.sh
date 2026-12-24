@@ -1,11 +1,11 @@
 #!/bin/sh
-# Встановлює GuppyScreen із підтримкою layout і додаткових кольорів.
-# Запуск на принтері: sh install.sh
+# Installs GuppyScreen with support for layout and extra colors.
+# Run on the printer: sh install.sh
 G=/usr/data/guppyscreen
 B=/usr/data/guppy-backup
-# Друге повідомлення англійською, коли GF_LANG=en
+# English unless GF_LANG=uk
 export GF_LANG
-say() { if [ "$GF_LANG" = en ]; then echo "$2"; else echo "$1"; fi; }
+say() { if [ "$GF_LANG" = uk ]; then echo "$1"; else echo "$2"; fi; }
 I=/etc/init.d/S99guppyscreen
 cd "$(dirname "$0")" || exit 1
 
@@ -16,7 +16,7 @@ if [ -f guppyscreen ]; then
   x=${res%,*}; y=${res#*,}
   { [ "$x" -lt 800 ] && [ "$y" -lt 800 ]; } 2>/dev/null || { say "Екран $res: ця збірка лише для малих екранів. Нічого не змінено." "Screen $res: this build is only for small screens. Nothing was changed."; exit 1; }
 fi
-# curl на цій прошивці урізаний, тому питаємо Moonraker через python3
+# curl is cut down in this firmware, so ask Moonraker through python3
 state=$(python3 - 2>/dev/null <<'PY'
 import json, urllib.request
 r = urllib.request.urlopen("http://127.0.0.1:7125/printer/objects/query?print_stats", timeout=5)
@@ -27,7 +27,7 @@ case "$state" in
   printing|paused) say "Йде друк. Запустіть після його завершення." "A print is running. Try again when it is done."; exit 1 ;;
 esac
 
-# Перший запуск зберігає оригінал; наступні його не перезаписують.
+# The first run saves the original; later runs do not overwrite it.
 if [ ! -f "$B/guppyscreen" ]; then
   mkdir -p "$B" && cp -p "$G/guppyconfig.json" "$B/" && cp -rp "$G/themes" "$B/" \
     && cp -p "$G/guppyscreen" "$B/guppyscreen.tmp" && mv "$B/guppyscreen.tmp" "$B/guppyscreen" \

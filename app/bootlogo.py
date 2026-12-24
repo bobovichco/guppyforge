@@ -12,11 +12,11 @@ REST_MD5 = '4a93563825259392d119e84781669958'       # the partition with that pl
 FILE = R + '/etc/logo/creality_portrait_rot270_480x272.jpg'
 KEEP = R + '/usr/data/guppyforge-logo'
 PART = {'A': R + '/dev/mmcblk0p3', 'B': R + '/dev/mmcblk0p4'}
-LANG = 'uk'
+LANG = 'en'
 
-def say(uk, en): print(en if LANG == 'en' else uk, flush=True)
+def say(uk, en): print(uk if LANG == 'uk' else en, flush=True)
 class Stop(Exception): pass
-def stop(uk, en): raise Stop(en if LANG == 'en' else uk)
+def stop(uk, en): raise Stop(uk if LANG == 'uk' else en)
 def md5(b): return hashlib.md5(b).hexdigest()
 def read(p):
     with open(p, 'rb') as f: return f.read()
@@ -191,5 +191,5 @@ def restart():
     no = subprocess.DEVNULL                        # detached, so that ssh can end first
     subprocess.Popen(['sh', '-c', 'sleep 2; reboot'], stdin=no, stdout=no, stderr=no, start_new_session=True)
 
-def main(cmd, lang='uk', reboot=False, jpg='', sum_=''):
+def main(cmd, lang='en', reboot=False, jpg='', sum_=''):
     guard(lang, work, cmd, jpg, sum_, reboot)

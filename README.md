@@ -17,7 +17,7 @@ A visual editor for [GuppyScreen](https://github.com/ballaswag/guppyscreen), the
 - Color themes: built-in, saved, or loaded from a file
 - Your own boot logo on the CR-10 SE, and the original back with one button
 - An animation builder for the time the printer starts: text, nozzle, bar, dots, pictures and GIFs
-- English and Ukrainian, with a switch at the top of the page
+- English by default, Ukrainian with the switch at the top of the page; the console windows and printer messages follow it
 - One button to install, one button to go back to the old look
 
 Stock GuppyScreen reads only two colors from a theme, and its layout is hardcoded. GuppyForge therefore ships its own build that reads the layout and the other colors from JSON.
@@ -149,7 +149,7 @@ This is an unofficial project, not affiliated with Creality or the authors of Gu
 - Кольорові теми: готові, збережені, з файлу
 - Своє лого завантаження на CR-10 SE і повернення рідного однією кнопкою
 - Конструктор анімації на час запуску принтера: написи, сопло, смужка, крапки, картинки й GIF
-- Українська й англійська мови, перемикач угорі сторінки
+- За замовчуванням англійська; українська вмикається вгорі сторінки, чорні вікна й повідомлення принтера беруть ту саму мову
 - Встановлення й повернення старого вигляду однією кнопкою
 
 Стандартний GuppyScreen читає з теми лише два кольори, а розкладка зашита в його код. Тому тут є власна збірка, яка бере розкладку й решту кольорів із JSON.

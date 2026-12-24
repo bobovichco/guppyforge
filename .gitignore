@@ -1,4 +1,4 @@
-# Особисті файли: конфіги, теми, адреса принтера, резервні копії
+# Personal files: configs, themes, printer address, backups
 guppyconfig*.json
 app/settings.json
 app/*.previous.json
@@ -6,7 +6,7 @@ printer/themes/*.json
 backup*.tgz
 *.tmp
 README.txt
-# Копії розділів принтера і свої картинки
+# Copies of printer partitions and personal pictures
 rtos*.bin
 *_boot.jpg
 /boot/

@@ -1,4 +1,4 @@
-﻿# GuppyForge: конструктор вигляду GuppyScreen. Доступна лише з цього комп'ютера.
+﻿# GuppyForge: a look editor for GuppyScreen. Reachable only from this computer.
 param([int]$Port = 8317, [switch]$NoBrowser)
 $ErrorActionPreference = 'Stop'
 $App = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -11,7 +11,7 @@ $Utf8 = New-Object System.Text.UTF8Encoding($false)
 try { [Console]::OutputEncoding = $Utf8 } catch {}
 
 function Read-Text($p) { [IO.File]::ReadAllText($p, $Utf8) }
-# Спершу пишемо поруч і лише потім замінюємо, щоб збій не лишив пів файлу
+# Write next to the file first and replace it after, so that a failure never leaves half a file
 function Write-Text($p, $t) {
   $tmp = "$p.tmp"
   [IO.File]::WriteAllText($tmp, $t, $Utf8)
@@ -26,13 +26,13 @@ function Get-Address { $a = (Read-Settings).address; if (Test-Address $a) { retu
 function Get-Lang {
   $l = (Read-Settings).lang
   if ($l -ceq 'uk' -or $l -ceq 'en') { return $l }
-  if ((Get-UICulture).TwoLetterISOLanguageName -eq 'uk') { 'uk' } else { 'en' }
+  'en'
 }
 function Save-Settings { Write-Text $Settings (ConvertTo-Json @{ address = $script:Addr; lang = $script:Lang }) }
 $Addr = Get-Address
 $Lang = Get-Lang
-# Сторінка перекладає помилки сама, тому Fail завжди українською
-function L($uk, $en) { if ($script:Lang -eq 'en') { $en } else { $uk } }
+# The page translates errors by itself, so Fail always gets the Ukrainian text
+function L($uk, $en) { if ($script:Lang -eq 'uk') { $uk } else { $en } }
 function Fail($m) { throw (New-Object System.InvalidOperationException($m)) }
 
 $Listener = New-Object System.Net.HttpListener
@@ -44,7 +44,7 @@ try { $Listener.Start() } catch {
   Write-Host ((L "Не вдалося запустити на порту ${Port}: " "Could not start on port ${Port}: ") + $_.Exception.Message); Read-Host (L 'Enter, щоб закрити' 'Enter to close'); exit 1
 }
 
-# Без цього ключа інші сайти у браузері не можуть нічого зберегти чи встановити
+# Without this key other sites in the browser cannot save or install anything
 $bytes = New-Object byte[] 24
 $rng = [Security.Cryptography.RandomNumberGenerator]::Create(); $rng.GetBytes($bytes)
 $Token = -join ($bytes | ForEach-Object { $_.ToString('x2') })
@@ -62,7 +62,7 @@ function Save-Files($d) {
   Write-Text $cfg $d.config
 }
 
-# Лого завантаження: скрипт для принтера разом із картинкою; ssh передає його одним файлом
+# Boot logo: the printer script together with the picture; ssh sends it as one file
 function Save-Logo($d) {
   if ('install', 'restore', 'status' -cnotcontains $d.action) { Fail 'Неправильна дія.' }
   $jpg = ''; $sum = ''
@@ -76,10 +76,10 @@ function Save-Logo($d) {
   Write-Text (Join-Path $App 'bootlogo.tmp') ($py + "`nmain('$($d.action)', '$Lang', $re, '$jpg', '$sum')`n")
 }
 
-# Анімація завантаження: кадри приходять байтами, бо ConvertFrom-Json у Windows PowerShell не читає понад 2 МБ
+# Boot animation: frames arrive as raw bytes, because ConvertFrom-Json in Windows PowerShell stops at 2 MB
 function Get-Sum($b) { -join ([Security.Cryptography.MD5]::Create().ComputeHash([byte[]]$b) | ForEach-Object { $_.ToString('x2') }) }
 function Read-Body($q) { $ms = New-Object IO.MemoryStream; $q.InputStream.CopyTo($ms); if ($ms.Length -ne $q.ContentLength64) { Fail 'Завеликий запит.' }; , $ms.ToArray() }
-# action=both: спершу байти лого (logo = їхня кількість), далі кадри
+# action=both: the logo bytes first (logo = how many), then the frames
 function Save-Anim($q) {
   $s = $q.QueryString; $act = $s['action']
   if ('install', 'remove', 'both' -cnotcontains $act) { Fail 'Неправильна дія.' }
@@ -125,7 +125,7 @@ function Start-Job2($kind, $addr) {
   $script:JobKind = $kind
 }
 
-# Вентилятори й піни принтера з Moonraker, щоб показати точні команди й підказати ID
+# Fans and pins of the printer from Moonraker, to show exact commands and suggest IDs
 function Get-Pins($addr) {
   if (-not (Test-Address $addr)) { Fail 'Неправильна адреса принтера.' }
   $u = "http://${addr}:7125/printer/objects/"
@@ -167,11 +167,14 @@ function Send($ctx, $code, $type, $text) {
   $ctx.Response.Close()
 }
 
-Write-Host ''
-Write-Host (L '  GuppyForge працює.' '  GuppyForge is running.')
-Write-Host (L "  Якщо браузер не відкрився: $Url" "  If the browser did not open: $Url")
-Write-Host (L '  Не закривайте це вікно, поки користуєтесь GuppyForge.' '  Keep this window open while you use GuppyForge.')
-Write-Host ''
+function Show-Banner {
+  Write-Host ''
+  Write-Host (L '  GuppyForge працює.' '  GuppyForge is running.')
+  Write-Host (L "  Якщо браузер не відкрився: $Url" "  If the browser did not open: $Url")
+  Write-Host (L '  Не закривайте це вікно, поки користуєтесь GuppyForge.' '  Keep this window open while you use GuppyForge.')
+  Write-Host ''
+}
+Show-Banner
 if (-not $NoBrowser) { Start-Process $Url }
 
 while ($Listener.IsListening) {
@@ -185,7 +188,7 @@ while ($Listener.IsListening) {
     if ($m -eq 'GET' -and $path -eq '/ping') { Send $ctx 200 'text/plain' 'guppy'; continue }
     if ($q.Headers['X-Guppy'] -ne $Token) { Send $ctx 403 'application/json' '{"error":"Оновіть сторінку (F5): програму перезапущено."}'; continue }
     $d = $null
-    if ($path -eq '/boot') {   # останнє встановлене лого й анімація, папка boot
+    if ($path -eq '/boot') {   # the last installed logo and animation, the boot folder
       $dir = Join-Path $Root 'boot'; $f = $q.QueryString['name']
       if ('logo.json', 'logo.png', 'animation.json' -cnotcontains $f) { Fail 'Неправильна назва файлу.' }
       if ($m -eq 'GET') { $t = '{}'; if (Test-Path -LiteralPath (Join-Path $dir $f)) { $t = Read-Text (Join-Path $dir $f) }; Send $ctx 200 'application/json' $t; continue }
@@ -213,7 +216,7 @@ while ($Listener.IsListening) {
       }
       'POST /save' { Save-Files $d; Write-Host "  $(Get-Date -Format HH:mm:ss) $(L 'збережено:' 'saved:') $($d.name).json, guppyconfig.json" }
       'POST /pins' { $out = Get-Pins $d.address }
-      'POST /lang' { if ($d.lang -ceq 'uk' -or $d.lang -ceq 'en') { $Lang = $d.lang; Save-Settings } }
+      'POST /lang' { if ($d.lang -ceq 'uk' -or $d.lang -ceq 'en') { if ($Lang -cne $d.lang) { $Lang = $d.lang; Save-Settings; Show-Banner } } }
       'POST /theme' {
         if (-not (Test-Theme $d.name)) { Fail 'Неправильна назва теми.' }
         $f = Join-Path $Themes "$($d.name).json"

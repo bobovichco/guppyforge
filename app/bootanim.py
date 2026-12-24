@@ -134,8 +134,8 @@ def both(reboot, jpg, jsum, n0, n1, fps, data, sum_):
         say('Анімацію встановлено, а лого ні:', 'The animation is installed, the logo is not:'); raise
     if reboot: restart()
 
-def bmain(lang='uk', *a):
+def bmain(lang='en', *a):
     guard(lang, both, *a)
 
-def amain(cmd, lang='uk', reboot=False, n0=0, n1=0, fps=0, data='', sum_=''):
+def amain(cmd, lang='en', reboot=False, n0=0, n1=0, fps=0, data='', sum_=''):
     guard(lang, anim, cmd, reboot, n0, n1, fps, data, sum_)
