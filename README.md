@@ -13,7 +13,7 @@ A visual editor for [GuppyScreen](https://github.com/ballaswag/guppyscreen), the
 - See which command each stock button sends, and use it as a ready-made command for your own
 - Label, icon and color of every button
 - Order and position of the tabs, lists of sensors, fans and lights
-- Value range of every fan: 0–255, 0–1, on/off, or taken from Klipper's own config
+- Value range of every fan: 0–255, 0–1, only 0 or 1, or taken from Klipper's own config; a fan without PWM always gets only 0 or 1
 - Color themes: built-in, saved, or loaded from a file
 - Your own boot logo on the CR-10 SE, and the original back with one button
 - An animation builder for the time the printer starts: text, nozzle, bar, dots, pictures and GIFs
@@ -145,7 +145,7 @@ This is an unofficial project, not affiliated with Creality or the authors of Gu
 - Видно, яку команду надсилає кожна стандартна кнопка, і її можна взяти для своєї
 - Підпис, іконка й колір кожної кнопки
 - Порядок і розташування вкладок, списки датчиків, вентиляторів і світла
-- Діапазон значень кожного вентилятора: 0–255, 0–1, увімкнено/вимкнено або з налаштувань Klipper
+- Діапазон значень кожного вентилятора: 0–255, 0–1, лише 0 або 1, або з налаштувань Klipper; вентилятор без ШІМ завжди має лише 0 або 1
 - Кольорові теми: готові, збережені, з файлу
 - Своє лого завантаження на CR-10 SE і повернення рідного однією кнопкою
 - Конструктор анімації на час запуску принтера: написи, сопло, смужка, крапки, картинки й GIF

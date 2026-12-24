@@ -133,7 +133,7 @@ index 999fed4..458830c 100644
  
  ExtruderPanel::~ExtruderPanel() {
 diff --git a/src/fan_panel.cpp b/src/fan_panel.cpp
-index da6a3e8..f436389 100644
+index da6a3e8..bd5697e 100644
 --- a/src/fan_panel.cpp
 +++ b/src/fan_panel.cpp
 @@ -75,6 +75,7 @@ void FanPanel::create_fans(json &f) {
@@ -144,7 +144,18 @@ index da6a3e8..f436389 100644
      // lv_obj_set_grid_cell(fptr->get_container(), LV_GRID_ALIGN_CENTER, 0, 1, LV_GRID_ALIGN_CENTER, rowidx++, 1);
    }
  
-@@ -123,14 +124,16 @@ void FanPanel::handle_fan_update(lv_event_t *event) {
+@@ -89,6 +90,10 @@ void FanPanel::create_fans(json &f) {
+ 
+ void FanPanel::foreground() {
+   for (auto &f : fans) {
++    if (f.first.rfind("output_pin ", 0) == 0) {
++      f.second->set_on_off(KUtils::pin_range(f.first, fan_conf[f.first], 255).on_off);
++    }
++
+     // hack for output_pin fans
+     auto fan_value = State::get_instance()
+       ->get_data(json::json_pointer(fmt::format("/printer_state/{}/value", f.first)));
+@@ -123,14 +128,16 @@ void FanPanel::handle_fan_update(lv_event_t *event) {
    lv_obj_t *obj = lv_event_get_target(event);
  
    if (lv_event_get_code(event) == LV_EVENT_RELEASED) {
@@ -164,7 +175,7 @@ index da6a3e8..f436389 100644
  	break;
        }
      }
-@@ -146,7 +149,8 @@ void FanPanel::handle_fan_update(lv_event_t *event) {
+@@ -146,7 +153,8 @@ void FanPanel::handle_fan_update(lv_event_t *event) {
        } else if (obj == f.second->get_max()) {
  	std::string fan_name = KUtils::get_obj_name(f.first);
  	spdlog::trace("turning fan to max {}", fan_name);
@@ -765,7 +776,7 @@ index 0000000..bee4222
 +
 +#endif // __GUPPY_LAYOUT_H__
 diff --git a/src/led_panel.cpp b/src/led_panel.cpp
-index ec5467b..232685e 100644
+index ec5467b..bd56839 100644
 --- a/src/led_panel.cpp
 +++ b/src/led_panel.cpp
 @@ -79,6 +79,7 @@ void LedPanel::init(json &l) {
@@ -776,7 +787,18 @@ index ec5467b..232685e 100644
    }
  
    if (leds.size() > 3) {
-@@ -129,15 +130,17 @@ void LedPanel::handle_led_update(lv_event_t *event) {
+@@ -92,6 +93,10 @@ void LedPanel::init(json &l) {
+ 
+ void LedPanel::foreground() {
+   for (auto &l : leds) {
++    if (l.first.rfind("output_pin ", 0) == 0) {
++      l.second->set_on_off(KUtils::pin_range(l.first, led_conf[l.first], 1).on_off);
++    }
++
+     // hack for output_pin leds
+     auto led_value = State::get_instance()
+       ->get_data(json::json_pointer(fmt::format("/printer_state/{}/value", l.first)));
+@@ -129,15 +134,17 @@ void LedPanel::handle_led_update(lv_event_t *event) {
    lv_obj_t *obj = lv_event_get_target(event);
  
    if (lv_event_get_code(event) == LV_EVENT_RELEASED) {
@@ -797,7 +819,7 @@ index ec5467b..232685e 100644
  	break;
        }
      }
-@@ -154,7 +157,8 @@ void LedPanel::handle_led_update(lv_event_t *event) {
+@@ -154,7 +161,8 @@ void LedPanel::handle_led_update(lv_event_t *event) {
        } else if (obj == l.second->get_max()) {
  	std::string led_name = KUtils::get_obj_name(l.first);
  	spdlog::trace("turning led to max {}", led_name);
@@ -1124,6 +1146,40 @@ index da53c49..19a3a10 100644
  }
  
  SettingPanel::~SettingPanel() {
+diff --git a/src/slider_container.cpp b/src/slider_container.cpp
+index e5d1a5b..73cd7c9 100644
+--- a/src/slider_container.cpp
++++ b/src/slider_container.cpp
+@@ -146,5 +146,6 @@ void SliderContainer::update_value(int value) {
+ 
+ void SliderContainer::handle_value_update(lv_event_t *event) {
+   lv_obj_t * obj = lv_event_get_target(event);
+-  update_value((int)lv_slider_get_value(obj));
++  const int v = (int)lv_slider_get_value(obj);
++  update_value(on_off ? (v >= 50 ? 100 : 0) : v);
+ }
+diff --git a/src/slider_container.h b/src/slider_container.h
+index 2d8e5a6..4220c03 100644
+--- a/src/slider_container.h
++++ b/src/slider_container.h
+@@ -50,6 +50,9 @@ class SliderContainer {
+ 
+   void update_value(int value);
+ 
++  // the slider only stops at 0 and 100
++  void set_on_off(bool v) { on_off = v; }
++
+   void handle_value_update(lv_event_t *event);
+ 
+   static void _handle_value_update(lv_event_t *event) {
+@@ -68,6 +71,7 @@ class SliderContainer {
+   lv_obj_t *slider_value;
+   ButtonContainer max_btn;
+   std::string unit;
++  bool on_off = false;
+ };
+ 
+ #endif // __SLIDER_CONTAINER_H__
 diff --git a/src/theme.cpp b/src/theme.cpp
 index 3129a59..247b701 100644
 --- a/src/theme.cpp
@@ -1187,7 +1243,7 @@ index 3e92b9b..cdbfe1e 100644
  
    static ThemeConfig *get_instance();
 diff --git a/src/utils.cpp b/src/utils.cpp
-index 4dffb7f..02d5cbc 100644
+index 4dffb7f..5bef0d2 100644
 --- a/src/utils.cpp
 +++ b/src/utils.cpp
 @@ -1,3 +1,4 @@
@@ -1195,7 +1251,7 @@ index 4dffb7f..02d5cbc 100644
  #include "hv/requests.h"
  #include "hv/hurl.h"
  #include "config.h"
-@@ -206,6 +207,35 @@ namespace KUtils {
+@@ -206,6 +207,40 @@ namespace KUtils {
      return id.substr(pos + 1);
    }
  
@@ -1204,6 +1260,19 @@ index 4dffb7f..02d5cbc 100644
 +  }
 +
 +  PinRange pin_range(const std::string &id, const nlohmann::json &conf, double stock_max) {
++    // Klipper lists section names in lower case here
++    std::string key = id;
++    std::transform(key.begin(), key.end(), key.begin(), [](unsigned char c) { return std::tolower(c); });
++    const nlohmann::json settings = State::get_instance()
++      ->get_data("/printer_state/configfile/settings"_json_pointer);
++    const bool known = settings.is_object() && settings.contains(key) && settings[key].is_object();
++    const nlohmann::json pin = known ? settings[key] : nlohmann::json::object();
++
++    // Klipper rejects anything but 0 and 1 on a pin without PWM, whatever `conf` says
++    if (known && pin.contains("pwm") && pin["pwm"].is_boolean() && !pin["pwm"].get<bool>()) {
++      return {1, true};
++    }
++
 +    if (conf.is_object()) {
 +      if (conf.contains("on_off") && conf["on_off"].is_boolean() && conf["on_off"].get<bool>()) {
 +        return {1, true};
@@ -1213,15 +1282,7 @@ index 4dffb7f..02d5cbc 100644
 +      }
 +    }
 +
-+    // Klipper lists section names in lower case here
-+    std::string key = id;
-+    std::transform(key.begin(), key.end(), key.begin(), [](unsigned char c) { return std::tolower(c); });
-+    const nlohmann::json settings = State::get_instance()
-+      ->get_data("/printer_state/configfile/settings"_json_pointer);
-+    if (settings.is_object() && settings.contains(key) && settings[key].is_object()) {
-+      const nlohmann::json &pin = settings[key];
-+      const bool pwm = !pin.contains("pwm") || !pin["pwm"].is_boolean() || pin["pwm"].get<bool>();
-+      if (!pwm) return {1, true};
++    if (known) {
 +      const double scale = pin.contains("scale") && pin["scale"].is_number() ? pin["scale"].get<double>() : 1;
 +      return {scale > 0 ? scale : 1, false};
 +    }
@@ -1232,7 +1293,7 @@ index 4dffb7f..02d5cbc 100644
      bool last = true;
      for (char& c : s) {
 diff --git a/src/utils.h b/src/utils.h
-index e16a745..8eadc87 100644
+index e16a745..16a662a 100644
 --- a/src/utils.h
 +++ b/src/utils.h
 @@ -32,6 +32,18 @@ namespace KUtils {
@@ -1249,7 +1310,7 @@ index e16a745..8eadc87 100644
 +  };
 +  // `conf` is the fan/led entry from guppyconfig.json: "max": <number> or
 +  // "on_off": true. Without them the range comes from Klipper's own config,
-+  // and from stock_max when that is not available.
++  // and from stock_max when that is not available. A pin without PWM is always on_off.
 +  PinRange pin_range(const std::string &id, const nlohmann::json &conf, double stock_max);
    std::string to_title(std::string s);
    std::string eta_string(int64_t s);
