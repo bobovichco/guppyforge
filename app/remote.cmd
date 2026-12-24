@@ -14,6 +14,9 @@ set "T_ROLLBACK=Повернення старого вигляду на прин
 set "T_LOGO-INSTALL=Запис лого на принтер %ADDR%. Не вимикайте принтер."
 set "T_LOGO-RESTORE=Повернення рідного лого на принтер %ADDR%. Не вимикайте принтер."
 set "T_LOGO-STATUS=Перевірка лого на принтері %ADDR%. Нічого не змінюється."
+set "T_ANIM-INSTALL=Встановлення анімації на принтер %ADDR%. Дивіться на екран принтера."
+set "T_ANIM-BOTH=Встановлення лого й анімації на принтер %ADDR%. Не вимикайте принтер."
+set "T_ANIM-REMOVE=Вимкнення анімації на принтері %ADDR%."
 set "T_PASS=Введіть пароль root принтера. Символи під час введення не показуються."
 set "T_OK=Успішно. Вікно закриється саме."
 set "T_FAIL=Не вийшло. Текст вище пояснює причину. Код:"
@@ -25,6 +28,9 @@ set "T_ROLLBACK=Restoring the old look on the printer %ADDR%."
 set "T_LOGO-INSTALL=Writing the logo to the printer %ADDR%. Do not switch the printer off."
 set "T_LOGO-RESTORE=Restoring the original logo on the printer %ADDR%. Do not switch the printer off."
 set "T_LOGO-STATUS=Checking the logo on the printer %ADDR%. Nothing is changed."
+set "T_ANIM-INSTALL=Installing the animation on the printer %ADDR%. Watch the printer screen."
+set "T_ANIM-BOTH=Installing the logo and the animation on the printer %ADDR%. Do not switch the printer off."
+set "T_ANIM-REMOVE=Turning the animation off on the printer %ADDR%."
 set "T_PASS=Type the printer's root password. The characters are not shown as you type."
 set "T_OK=Done. This window will close by itself."
 set "T_FAIL=It did not work. The text above explains why. Code:"
@@ -34,6 +40,7 @@ where ssh >nul 2>nul
 if errorlevel 1 (echo  %T_SSH%& set RC=9& goto end)
 if "%KIND%"=="rollback" goto rollback
 if "%KIND:~0,5%"=="logo-" goto logo
+if "%KIND:~0,5%"=="anim-" goto logo
 echo  %T_INSTALL%
 echo  %T_PASS%
 echo.

@@ -49,10 +49,10 @@ def write_file(p, data):
         f.write(data); f.flush(); os.fsync(f.fileno())
     os.chmod(p + '.new', 0o644); os.replace(p + '.new', p); os.sync()
 
-def check_jpeg(j):
+def check_jpeg(j, top=SPACE):
     """the same kind of JPEG as the original: baseline, 480x272, YCbCr 4:2:0 or 4:4:4, 8 bit"""
     bad = lambda: stop('Картинка має непідхожий формат.', 'The picture has an unsuitable format.')
-    if not 500 < len(j) <= SPACE or j[:2] != b'\xff\xd8' or j[-2:] != b'\xff\xd9': bad()
+    if not 500 < len(j) <= top or j[:2] != b'\xff\xd8' or j[-2:] != b'\xff\xd9': bad()
     p, seen = 2, set()
     while True:
         if p + 4 > len(j) or j[p] != 0xff: bad()
@@ -148,18 +148,48 @@ def work(cmd, jpg, sum_, reboot):
     if second is not None: write_file(FILE, second)
     say('Друге лого: записано.', 'Second logo: written.')
     say('Готово.', 'Done.')
-    if reboot and not R:
-        say('Перезавантажую принтер.', 'Restarting the printer.'); os.sync()
-        no = subprocess.DEVNULL                    # detached, so that ssh can end first
-        subprocess.Popen(['sh', '-c', 'sleep 2; reboot'], stdin=no, stdout=no, stderr=no, start_new_session=True)
+    if reboot: restart()
 
-def main(cmd, lang='uk', reboot=False, jpg='', sum_=''):
+def guard(lang, f, *a):
+    """run f, turn what went wrong into a message and an exit code"""
     global LANG
     LANG = lang
     os.environ['PATH'] = os.environ.get('PATH', '') + ':/usr/sbin:/usr/bin:/sbin:/bin'
     sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8')
     code = 0
-    try: work(cmd, jpg, sum_, reboot)
+    try: f(*a)
     except Stop as e: print(e); code = 1
     except Exception as e: say('Несподівана помилка: %r' % e, 'Unexpected error: %r' % e); code = 2
     sys.stdout.flush(); os._exit(code)
+
+# "reboot" restarts only the screen's board: Klipper first stops the other boards, they keep their power and
+# stay in shutdown, so it comes up with key298. This runs once after such a restart and clears exactly that.
+ONCE = R + '/etc/init.d/S99zguppy_once'
+ONCE_SH = r"""#!/bin/sh
+[ "$1" = start ] || exit 0
+rm -f "$0"
+python3 - </dev/null >/dev/null 2>&1 <<'PY' &
+import json, time, urllib.request
+U = 'http://127.0.0.1:7125/printer/'
+for i in range(60):
+    time.sleep(3)
+    try: r = json.load(urllib.request.urlopen(U + 'info', timeout=5))['result']
+    except Exception: continue
+    if r['state'] == 'ready': break
+    if r['state'] in ('error', 'shutdown') and 'config as it is shutdown' in r['state_message']:
+        try: urllib.request.urlopen(urllib.request.Request(U + 'firmware_restart', b''), timeout=30)
+        except Exception: continue
+        break
+PY
+exit 0
+"""
+
+def restart():
+    write_file(ONCE, ONCE_SH.encode()); os.chmod(ONCE, 0o755); os.sync()
+    if R: return
+    say('Перезавантажую принтер.', 'Restarting the printer.')
+    no = subprocess.DEVNULL                        # detached, so that ssh can end first
+    subprocess.Popen(['sh', '-c', 'sleep 2; reboot'], stdin=no, stdout=no, stderr=no, start_new_session=True)
+
+def main(cmd, lang='uk', reboot=False, jpg='', sum_=''):
+    guard(lang, work, cmd, jpg, sum_, reboot)

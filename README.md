@@ -16,6 +16,7 @@ A visual editor for [GuppyScreen](https://github.com/ballaswag/guppyscreen), the
 - Value range of every fan: 0–255, 0–1, on/off, or taken from Klipper's own config
 - Color themes: built-in, saved, or loaded from a file
 - Your own boot logo on the CR-10 SE, and the original back with one button
+- An animation builder for the time the printer starts: text, nozzle, bar, dots, pictures and GIFs
 - English and Ukrainian, with a switch at the top of the page
 - One button to install, one button to go back to the old look
 
@@ -66,6 +67,18 @@ CR-10 SE only. In **Boot logo**, choose a picture or draw one, and press **Write
 - A firmware update can bring the CREALITY logo back.
 
 What is known about the boot program comes from [nocry](https://github.com/destinal/nocry).
+
+## Boot animation
+
+CR-10 SE only. In **Boot animation**, start from a preset or stack your own layers, and give each one an entrance and a motion. **Install the animation** shows it live on the printer for a few seconds and then turns it on for every start; it plays from the start of Linux until Klipper is ready, or goes away at once if Klipper reports an error. **Turn the animation off** puts everything back.
+
+- Up to 4 seconds of intro and 8 of loop, 20 frames per second. A frame has to fit into 11,000 bytes.
+- Creality's own player shows the frames. Its original frames stay on the printer.
+- Restarting with `reboot` leaves the other boards of the printer in shutdown, and Klipper reports `key298`. After its own restarts GuppyForge clears that by itself; otherwise run `FIRMWARE_RESTART` or switch the printer off and on.
+
+### Both at once
+
+**Install the logo and the animation** does both with one password and one restart. What was installed last is kept in the `boot` folder (`logo.json`, `logo.png`, `animation.json`), with the pictures and GIFs, and opens by itself next time. **Open the last installed** brings it back at any moment. The folder is in `.gitignore`.
 
 ## Good to know
 
@@ -135,6 +148,7 @@ This is an unofficial project, not affiliated with Creality or the authors of Gu
 - Діапазон значень кожного вентилятора: 0–255, 0–1, увімкнено/вимкнено або з налаштувань Klipper
 - Кольорові теми: готові, збережені, з файлу
 - Своє лого завантаження на CR-10 SE і повернення рідного однією кнопкою
+- Конструктор анімації на час запуску принтера: написи, сопло, смужка, крапки, картинки й GIF
 - Українська й англійська мови, перемикач угорі сторінки
 - Встановлення й повернення старого вигляду однією кнопкою
 
@@ -185,6 +199,18 @@ ssh root@192.168.1.50 "sh /usr/data/guppy-custom/rollback.sh"
 - Оновлення прошивки може повернути лого CREALITY.
 
 Відомості про програму завантаження взято з проєкту [nocry](https://github.com/destinal/nocry).
+
+### Анімація завантаження
+
+Лише для CR-10 SE. У розділі **«Анімація завантаження»** візьміть готову або складіть свою із шарів і задайте кожному появу й рух. **«Встановити анімацію»** кілька секунд показує її на принтері наживо, а потім вмикає для кожного запуску: вона грає від старту Linux, доки Klipper не буде готовий, а якщо він повідомить про помилку, зникає одразу. **«Вимкнути анімацію»** повертає все як було.
+
+- До 4 секунд вступу і 8 секунд циклу, 20 кадрів на секунду. Кадр має вміститися в 11 000 байтів.
+- Кадри показує рідна програма Creality. Її власні кадри лишаються на принтері.
+- Після команди `reboot` решта плат принтера лишається в стані shutdown, і Klipper пише `key298`. Після власних перезавантажень GuppyForge знімає це сам, в інших випадках виконайте `FIRMWARE_RESTART` або вимкніть і ввімкніть принтер.
+
+### Усе разом
+
+**«Встановити лого й анімацію»** робить обидві справи з одним паролем і одним перезавантаженням. Встановлене останнім зберігається в папці `boot` (`logo.json`, `logo.png`, `animation.json`) разом із картинками та GIF і саме відкривається наступного разу. **«Відкрити останні встановлені»** повертає його будь-коли. Папка внесена в `.gitignore`.
 
 ### Варто знати
 

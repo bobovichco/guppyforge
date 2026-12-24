@@ -76,6 +76,34 @@ function Save-Logo($d) {
   Write-Text (Join-Path $App 'bootlogo.tmp') ($py + "`nmain('$($d.action)', '$Lang', $re, '$jpg', '$sum')`n")
 }
 
+# Анімація завантаження: кадри приходять байтами, бо ConvertFrom-Json у Windows PowerShell не читає понад 2 МБ
+function Get-Sum($b) { -join ([Security.Cryptography.MD5]::Create().ComputeHash([byte[]]$b) | ForEach-Object { $_.ToString('x2') }) }
+function Read-Body($q) { $ms = New-Object IO.MemoryStream; $q.InputStream.CopyTo($ms); if ($ms.Length -ne $q.ContentLength64) { Fail 'Завеликий запит.' }; , $ms.ToArray() }
+# action=both: спершу байти лого (logo = їхня кількість), далі кадри
+function Save-Anim($q) {
+  $s = $q.QueryString; $act = $s['action']
+  if ('install', 'remove', 'both' -cnotcontains $act) { Fail 'Неправильна дія.' }
+  $n = 0, 0, 0; $data = ''; $sum = ''
+  if ($act -ne 'remove') {
+    $i = 0
+    foreach ($k in 'n0', 'n1', 'fps') { if ($s[$k] -notmatch '\A[0-9]{1,3}\z') { Fail 'Кадри мають непідхожий формат.' }; $n[$i++] = [int]$s[$k] }
+    $b = Read-Body $q; $at = 0
+    if ($act -eq 'both') {
+      if ($s['logo'] -notmatch '\A[0-9]{3,5}\z' -or [int]$s['logo'] -gt 10899 -or [int]$s['logo'] -ge $b.Length) { Fail 'Картинка має непідхожий формат.' }
+      $at = [int]$s['logo']; $lg = New-Object byte[] $at; [Array]::Copy($b, $lg, $at)
+    }
+    if ($b.Length - $at -lt 1000) { Fail 'Кадри мають непідхожий формат.' }
+    $fr = New-Object byte[] ($b.Length - $at); [Array]::Copy($b, $at, $fr, 0, $fr.Length)
+    $data = [Convert]::ToBase64String($fr); $sum = Get-Sum $fr
+  }
+  $re = 'False'; if ($s['reboot'] -eq '1') { $re = 'True' }
+  $py = ((Read-Text (Join-Path $App 'bootlogo.py')) + "`n" + (Read-Text (Join-Path $App 'bootanim.py'))).Replace("`r`n", "`n")
+  if ($act -eq 'both') {
+    Write-Text (Join-Path $App 'bootlogo.tmp') ($py + "`nbmain('$Lang', $re, '$([Convert]::ToBase64String($lg))', '$(Get-Sum $lg)', $($n[0]), $($n[1]), $($n[2]), '$data', '$sum')`n"); return
+  }
+  Write-Text (Join-Path $App 'bootlogo.tmp') ($py + "`namain('$act', '$Lang', $re, $($n[0]), $($n[1]), $($n[2]), '$data', '$sum')`n")
+}
+
 function Start-Job2($kind, $addr) {
   if ($script:Job -and -not $script:Job.HasExited) { Fail 'Вікно встановлення вже відкрите. Завершіть його.' }
   if (-not (Test-Address $addr)) { Fail 'Неправильна адреса принтера.' }
@@ -157,6 +185,21 @@ while ($Listener.IsListening) {
     if ($m -eq 'GET' -and $path -eq '/ping') { Send $ctx 200 'text/plain' 'guppy'; continue }
     if ($q.Headers['X-Guppy'] -ne $Token) { Send $ctx 403 'application/json' '{"error":"Оновіть сторінку (F5): програму перезапущено."}'; continue }
     $d = $null
+    if ($path -eq '/boot') {   # останнє встановлене лого й анімація, папка boot
+      $dir = Join-Path $Root 'boot'; $f = $q.QueryString['name']
+      if ('logo.json', 'logo.png', 'animation.json' -cnotcontains $f) { Fail 'Неправильна назва файлу.' }
+      if ($m -eq 'GET') { $t = '{}'; if (Test-Path -LiteralPath (Join-Path $dir $f)) { $t = Read-Text (Join-Path $dir $f) }; Send $ctx 200 'application/json' $t; continue }
+      if ($m -ne 'POST' -or $q.ContentLength64 -lt 2 -or $q.ContentLength64 -gt 40MB) { Fail 'Завеликий запит.' }
+      $b = Read-Body $q; [void][IO.Directory]::CreateDirectory($dir); $f = Join-Path $dir $f
+      [IO.File]::WriteAllBytes("$f.tmp", $b); Move-Item -LiteralPath "$f.tmp" -Destination $f -Force
+      Send $ctx 200 'application/json' '{"ok":true}'; continue
+    }
+    if ($m -eq 'POST' -and $path -eq '/anim') {
+      if ($q.ContentLength64 -lt 0 -or $q.ContentLength64 -gt 6MB) { Fail 'Завеликий запит.' }
+      if ($Job -and -not $Job.HasExited) { Fail 'Вікно встановлення вже відкрите. Завершіть його.' }
+      Save-Anim $q; Start-Job2 "anim-$($q.QueryString['action'])" $q.QueryString['address']
+      Send $ctx 200 'application/json' '{"ok":true}'; continue
+    }
     if ($m -eq 'POST') {
       if ($q.ContentLength64 -lt 0 -or $q.ContentLength64 -gt 2MB) { Fail 'Завеликий запит.' }
       $sr = New-Object IO.StreamReader($q.InputStream, $Utf8); $d = ConvertFrom-Json $sr.ReadToEnd()
