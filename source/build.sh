@@ -26,7 +26,7 @@ fi
 
 export PATH="$work/toolchain/mips-gcc720-glibc229/bin:$PATH"
 export CROSS_COMPILE=mips-linux-gnu- CC=mips-linux-gnu-gcc CXX=mips-linux-gnu-g++
-export GUPPY_SMALL_SCREEN=true EVDEV_CALIBRATE=true GUPPYSCREEN_VERSION=custom-layout-4
+export GUPPY_SMALL_SCREEN=true EVDEV_CALIBRATE=true GUPPYSCREEN_VERSION=custom-layout-5
 
 cd guppyscreen
 make wpaclient

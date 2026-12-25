@@ -7,6 +7,7 @@ $Printer = Join-Path $Root 'printer'
 $Themes = Join-Path $Printer 'themes'
 $Settings = Join-Path $App 'settings.json'
 $Url = "http://localhost:$Port/"
+$KeyFile = $env:GF_KEY; if (-not $KeyFile) { $KeyFile = Join-Path $env:USERPROFILE '.ssh\guppyforge_ecdsa' }
 $Utf8 = New-Object System.Text.UTF8Encoding($false)
 try { [Console]::OutputEncoding = $Utf8 } catch {}
 
@@ -104,6 +105,81 @@ function Save-Anim($q) {
   Write-Text (Join-Path $App 'bootlogo.tmp') ($py + "`namain('$act', '$Lang', $re, $($n[0]), $($n[1]), $($n[2]), '$data', '$sum')`n")
 }
 
+# Backups: a script for the printer; the archive comes back through ssh into the backup folder
+$BackupDir = Join-Path $Root 'backup'; $PackDir = Join-Path $Root 'packs'
+function Test-Backup($n) { $n -is [string] -and $n -match '\A[A-Za-z0-9_-]{1,60}\.tgz\z' }
+function Get-Script($files) { ((($files | ForEach-Object { Read-Text (Join-Path $App $_) }) -join "`n") + "`n").Replace("`r`n", "`n") }
+function Get-Backups {
+  $l = @()
+  if (Test-Path -LiteralPath $BackupDir) {
+    foreach ($f in Get-ChildItem -LiteralPath $BackupDir -Filter '*.tgz' | Sort-Object LastWriteTime -Descending) {
+      if (Test-Backup $f.Name) { $l += @{ name = $f.Name; size = $f.Length; time = $f.LastWriteTime.ToString('yyyy-MM-dd HH:mm') } }
+    }
+  }
+  @{ list = $l }
+}
+function Start-Backup($addr) {
+  Test-Free
+  [void][IO.Directory]::CreateDirectory($BackupDir)
+  $name = "guppyforge-$(Get-Date -Format 'yyyyMMdd-HHmmss').tgz"
+  Write-Text (Join-Path $App 'bootlogo.tmp') ((Get-Script 'bootlogo.py', 'bootanim.py', 'backup.py') + "backup_main('$Lang')`n")
+  $env:GF_FILE = Join-Path $BackupDir $name
+  Start-Job2 'backup' $addr
+  @{ ok = $true; name = $name }
+}
+function Start-Restore($d) {
+  Test-Free
+  if (-not (Test-Backup $d.name)) { Fail 'Неправильна назва файлу.' }
+  $f = Join-Path $BackupDir $d.name
+  if (-not (Test-Path -LiteralPath $f)) { Fail 'Цієї копії вже немає в папці backup.' }
+  $p = @($d.parts | Where-Object { 'klipper', 'look', 'boot' -ccontains $_ } | Select-Object -Unique)
+  if (-not $p.Count) { Fail 'Виберіть, що відновити.' }
+  $s = $Utf8.GetBytes((Get-Script 'bootlogo.py', 'bootanim.py', 'backup.py') + "restore_main('$Lang', ['$($p -join "', '")'])`n")
+  # one stream: the length of the script, the script, the archive
+  $o = [IO.File]::Create((Join-Path $App 'restore.tmp'))
+  try {
+    $n = $Utf8.GetBytes("$($s.Length)`n"); $o.Write($n, 0, $n.Length); $o.Write($s, 0, $s.Length)
+    $i = [IO.File]::OpenRead($f); try { $i.CopyTo($o) } finally { $i.Dispose() }
+  } finally { $o.Dispose() }
+  Start-Job2 'restore' $d.address
+}
+function Test-Free { if ($script:Job -and -not $script:Job.HasExited) { Fail 'Вікно встановлення вже відкрите. Завершіть його.' } }
+
+# The end of klippy.log, without ssh
+function Get-Log($addr) {
+  if (-not (Test-Address $addr)) { Fail 'Неправильна адреса принтера.' }
+  try {
+    $w = [Net.HttpWebRequest]::Create("http://${addr}:7125/server/files/logs/klippy.log")
+    $w.Timeout = 8000; $w.ReadWriteTimeout = 30000; $w.AddRange([long]-8000000)
+    $r = $w.GetResponse(); try { $ms = New-Object IO.MemoryStream; $r.GetResponseStream().CopyTo($ms) } finally { $r.Close() }
+    [Text.Encoding]::UTF8.GetString($ms.ToArray())
+  } catch { Fail 'Не вдалося прочитати журнал. Перевірте, чи принтер увімкнено.' }
+}
+
+function Get-PrintState($addr) {
+  try {
+    $r = Invoke-WebRequest -UseBasicParsing -TimeoutSec 6 -Uri "http://${addr}:7125/printer/objects/query?print_stats"
+    $body = $r.Content; if ($body -is [byte[]]) { $body = $Utf8.GetString($body) }
+    (ConvertFrom-Json $body).result.status.print_stats.state
+  } catch { '' }
+}
+
+# State of Klipper from Moonraker; with -Restart it also sends FIRMWARE_RESTART
+function Get-Klipper($addr, [switch]$Restart) {
+  if (-not (Test-Address $addr)) { Fail 'Неправильна адреса принтера.' }
+  $u = "http://${addr}:7125/"
+  try { $i = (Invoke-RestMethod -TimeoutSec 6 -Uri ($u + 'server/info')).result } catch { if ($Restart) { Fail 'Принтер не відповідає.' }; return @{ state = 'offline'; message = '' } }
+  $s = "$($i.klippy_state)"; $msg = ''
+  if ($Restart) {
+    if ($s -eq 'ready' -and (Get-PrintState $addr) -in 'printing', 'paused') { Fail 'Зараз іде друк. Спробуйте після його завершення.' }
+    # Moonraker answers only after Klipper is back, so a timeout here is normal
+    try { $null = Invoke-RestMethod -Method Post -TimeoutSec 4 -Uri ($u + 'printer/firmware_restart') } catch {}
+    return @{ state = 'restarting'; message = '' }
+  }
+  if ($s -ne 'ready') { try { $msg = "$((Invoke-RestMethod -TimeoutSec 6 -Uri ($u + 'printer/info')).result.state_message)" } catch {} }
+  @{ state = $s; message = $msg }
+}
+
 function Start-Job2($kind, $addr) {
   if ($script:Job -and -not $script:Job.HasExited) { Fail 'Вікно встановлення вже відкрите. Завершіть його.' }
   if (-not (Test-Address $addr)) { Fail 'Неправильна адреса принтера.' }
@@ -112,13 +188,9 @@ function Start-Job2($kind, $addr) {
       if (-not (Test-Path -LiteralPath (Join-Path $Printer $f))) { Fail "У папці printer немає файлу $f." }
     }
   }
+  if ($kind -like 'svc-*' -and -not (Test-Path -LiteralPath (Join-Path $App 'service.sh'))) { Fail 'У папці app немає файлу service.sh.' }
   $script:Addr = $addr; Save-Settings
-  try {
-    $r = Invoke-WebRequest -UseBasicParsing -TimeoutSec 6 -Uri "http://${addr}:7125/printer/objects/query?print_stats"
-    $body = $r.Content; if ($body -is [byte[]]) { $body = $Utf8.GetString($body) }
-    $state = (ConvertFrom-Json $body).result.status.print_stats.state
-  } catch { $state = '' }
-  if ($state -eq 'printing' -or $state -eq 'paused') { Fail 'Зараз іде друк. Спробуйте після його завершення.' }
+  if ($kind -notlike 'key-*' -and (Get-PrintState $addr) -in 'printing', 'paused') { Fail 'Зараз іде друк. Спробуйте після його завершення.' }
   $cmd = Join-Path $App 'remote.cmd'
   $script:Job = Start-Process -FilePath $cmd -ArgumentList $kind, $addr, $Lang -WorkingDirectory $Root -PassThru
   [void]$script:Job.Handle
@@ -153,7 +225,7 @@ function Get-State {
   if (Test-Path -LiteralPath $Themes) {
     foreach ($f in Get-ChildItem -LiteralPath $Themes -Filter '*.json') { if (Test-Theme $f.BaseName) { $th[$f.BaseName] = Read-Text $f.FullName } }
   }
-  @{ config = $cfg; themes = $th; address = $Addr }
+  @{ config = $cfg; themes = $th; address = $Addr; key = (Test-Path -LiteralPath $KeyFile) }
 }
 
 function Send($ctx, $code, $type, $text) {
@@ -197,6 +269,16 @@ while ($Listener.IsListening) {
       [IO.File]::WriteAllBytes("$f.tmp", $b); Move-Item -LiteralPath "$f.tmp" -Destination $f -Force
       Send $ctx 200 'application/json' '{"ok":true}'; continue
     }
+    if ($path -eq '/pack') {   # look, logo and animation in one file, the packs folder
+      $f = $q.QueryString['name']; if (-not (Test-Theme $f)) { Fail 'У назві набору лише латиниця, цифри, _ і -.' }
+      $f = Join-Path $PackDir "$f.guppyforge.json"
+      if ($m -eq 'GET') { if (-not (Test-Path -LiteralPath $f)) { Fail 'Цього набору вже немає в папці packs.' }; Send $ctx 200 'application/json' (Read-Text $f); continue }
+      if ($m -eq 'DELETE') { if (Test-Path -LiteralPath $f) { Remove-Item -LiteralPath $f }; Send $ctx 200 'application/json' '{"ok":true}'; continue }
+      if ($m -ne 'POST' -or $q.ContentLength64 -lt 2 -or $q.ContentLength64 -gt 40MB) { Fail 'Завеликий запит.' }
+      $b = Read-Body $q; [void][IO.Directory]::CreateDirectory($PackDir)
+      [IO.File]::WriteAllBytes("$f.tmp", $b); Move-Item -LiteralPath "$f.tmp" -Destination $f -Force
+      Send $ctx 200 'application/json' '{"ok":true}'; continue
+    }
     if ($m -eq 'POST' -and $path -eq '/anim') {
       if ($q.ContentLength64 -lt 0 -or $q.ContentLength64 -gt 6MB) { Fail 'Завеликий запит.' }
       if ($Job -and -not $Job.HasExited) { Fail 'Вікно встановлення вже відкрите. Завершіть його.' }
@@ -212,9 +294,15 @@ while ($Listener.IsListening) {
       'GET /state' { $out = Get-State }
       'GET /job' {
         $run = [bool]($Job -and -not $Job.HasExited)
-        $out = @{ running = $run; kind = $JobKind; code = $(if ($Job -and -not $run) { $Job.ExitCode } else { $null }) }
+        if (-not $run -and $JobKind -eq 'restore') { Remove-Item -LiteralPath (Join-Path $App 'restore.tmp') -ErrorAction SilentlyContinue }
+        $out = @{ running = $run; kind = $JobKind; code = $(if ($Job -and -not $run) { $Job.ExitCode } else { $null }); key = (Test-Path -LiteralPath $KeyFile) }
       }
       'POST /save' { Save-Files $d; Write-Host "  $(Get-Date -Format HH:mm:ss) $(L 'збережено:' 'saved:') $($d.name).json, guppyconfig.json" }
+      'GET /packs' { $out = @{ list = @(if (Test-Path -LiteralPath $PackDir) { Get-ChildItem -LiteralPath $PackDir -Filter '*.guppyforge.json' | ForEach-Object { $_.Name -replace '\.guppyforge\.json$' } | Where-Object { Test-Theme $_ } }) } }
+      'GET /backups' { $out = Get-Backups }
+      'POST /backup' { $out = Start-Backup $d.address }
+      'POST /restore' { Start-Restore $d }
+      'POST /log' { Send $ctx 200 'text/plain' (Get-Log $d.address); $out = $null }
       'POST /pins' { $out = Get-Pins $d.address }
       'POST /lang' { if ($d.lang -ceq 'uk' -or $d.lang -ceq 'en') { if ($Lang -cne $d.lang) { $Lang = $d.lang; Save-Settings; Show-Banner } } }
       'POST /theme' {
@@ -226,6 +314,11 @@ while ($Listener.IsListening) {
       'POST /install' { Save-Files $d; Start-Job2 'install' $d.address }
       'POST /logo' { if ($Job -and -not $Job.HasExited) { Fail 'Вікно встановлення вже відкрите. Завершіть його.' }; Save-Logo $d; Start-Job2 "logo-$($d.action)" $d.address }
       'POST /rollback' { Start-Job2 'rollback' $d.address }
+      'POST /service' {
+        if ('svc-camera', 'svc-screen', 'key-add', 'key-remove' -cnotcontains $d.action) { Fail 'Неправильна дія.' }
+        Start-Job2 $d.action $d.address
+      }
+      'POST /klipper' { $out = Get-Klipper $d.address -Restart:($d.restart -eq $true) }
       default { Send $ctx 404 'application/json' '{"error":"404"}'; $out = $null }
     }
     if ($null -ne $out) { Send $ctx 200 'application/json' (ConvertTo-Json $out -Depth 5 -Compress) }

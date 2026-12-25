@@ -10,3 +10,5 @@ README.txt
 rtos*.bin
 *_boot.jpg
 /boot/
+/backup/
+/packs/

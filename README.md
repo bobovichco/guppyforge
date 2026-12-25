@@ -42,7 +42,7 @@ Tested on a Creality CR-10 SE. Use it on other models at your own risk. The inst
    scp -O root@192.168.1.50:/usr/data/guppyscreen/guppyconfig.json .
    ```
 4. Run `start.cmd`. Keep the black window open while you work.
-5. Arrange the screen, enter the printer address at the bottom of the page and press **Install on printer**. You type the root password in a separate window, and it is not stored anywhere.
+5. Enter the printer address in **Printer**, arrange the screen in **Screen** and press **Install on printer**. You type the root password in a separate window, and it is not stored anywhere.
 
 Touch calibration and other printer settings stay as they are. Installation does not start during a print.
 
@@ -58,7 +58,7 @@ The first installation saves the original on the printer in `/usr/data/guppy-bac
 
 ## Boot logo
 
-CR-10 SE only. In **Boot logo**, choose a picture or draw one, and press **Write the logo**. It replaces both pictures shown before GuppyScreen appears: the one inside the boot program and the one Linux shows after it. **Restore CREALITY** brings the originals back.
+CR-10 SE only. In **Startup**, **Logo**, choose a picture or draw one, and press **Write the logo**. It replaces both pictures shown before GuppyScreen appears: the one inside the boot program and the one Linux shows after it. **Restore CREALITY** brings the originals back.
 
 - A small editor is built in: move, scale and turn the picture, draw with a brush and shapes, erase, add text, undo.
 - The picture becomes 480×272 and has to fit into 10,899 bytes, so simple shapes and lettering work best. The preview shows the final result.
@@ -70,7 +70,7 @@ What is known about the boot program comes from [nocry](https://github.com/desti
 
 ## Boot animation
 
-CR-10 SE only. In **Boot animation**, start from a preset or stack your own layers, and give each one an entrance and a motion. **Install the animation** shows it live on the printer for a few seconds and then turns it on for every start; it plays from the start of Linux until Klipper is ready, or goes away at once if Klipper reports an error. **Turn the animation off** puts everything back.
+CR-10 SE only. In **Startup**, **Animation**, start from a preset or stack your own layers, and give each one an entrance and a motion. **Install the animation** shows it live on the printer for a few seconds and then turns it on for every start; it plays from the start of Linux until Klipper is ready, or goes away at once if Klipper reports an error. **Turn the animation off** puts everything back.
 
 - Up to 4 seconds of intro and 8 of loop, 20 frames per second. A frame has to fit into 11,000 bytes.
 - Creality's own player shows the frames. Its original frames stay on the printer.
@@ -80,9 +80,30 @@ CR-10 SE only. In **Boot animation**, start from a preset or stack your own laye
 
 **Install the logo and the animation** does both with one password and one restart. What was installed last is kept in the `boot` folder (`logo.json`, `logo.png`, `animation.json`), with the pictures and GIFs, and opens by itself next time. **Open the last installed** brings it back at any moment. The folder is in `.gitignore`.
 
+## Maintenance
+
+- **Restart the camera** restarts the video stream (`S50usb_camera`). If the camera is missing on USB, the USB port is reset first.
+- **Restart the screen** restarts GuppyScreen.
+- **Restart Klipper** sends `FIRMWARE_RESTART`, which helps after `Can not update MCU`. The heaters turn off and the axes need homing again.
+- **Turn on login without a password** creates the key `guppyforge_ecdsa` in your `.ssh` folder and adds it to the printer. The root password is needed one last time. Anyone with access to your Windows account can then log in to the printer. **Remove the key** deletes it from the printer and the computer.
+
+The buttons do not work during a print, except for the key ones.
+
+## Diagnostics
+
+**Read the printer log** takes the end of `klippy.log` and explains the errors in plain words: lost connection to a board, `key298`, `Invalid pin value`, heaters, homing and others. It also warns when a board has to send data again often. It only reads. A `klippy.log` file can be opened without the printer too.
+
+## Packs
+
+A pack is one file with the colors, layout, logo and animation. Sensors, fans, lights and the printer address are left out, so it can be shared. Packs live in the `packs` folder. Custom buttons can hold any G-code, so the page lists their commands when a pack is opened: read them before installing a pack from someone else.
+
+## Backup
+
+**Make a full backup** saves the Klipper configs, GuppyScreen, the logo and the animation as one archive in the `backup` folder. **Restore the selected** puts back only the parts you tick and restarts the printer; the state before that stays on the printer in `/usr/data/guppyforge-before-restore.tgz`. The archive is checked in full before anything is changed. Do not share it: the configs may hold your keys. Print files and print history are not included.
+
 ## Good to know
 
-- Labels must use Latin letters: the GuppyScreen font has no Cyrillic.
+- Labels can use Latin and Cyrillic letters. **Ukrainian labels on all screens** names all stock buttons at once. Text inside GuppyScreen itself stays English.
 - **Update Guppy** on the printer replaces this build with the official one. Install again to get your look back.
 - Macros, console and the service screens (WiFi, Bed Mesh, Input Shaper, Limits, TMC, Power) only change their colors.
 
@@ -174,7 +195,7 @@ This is an unofficial project, not affiliated with Creality or the authors of Gu
    scp -O root@192.168.1.50:/usr/data/guppyscreen/guppyconfig.json .
    ```
 4. Запустіть `start.cmd`. Чорне вікно не закривайте, поки працюєте.
-5. Складіть екран, унизу сторінки вкажіть адресу принтера й натисніть **«Встановити на принтер»**. Пароль root вводиться в окремому вікні й ніде не зберігається.
+5. Вкажіть адресу в розділі **«Принтер»**, складіть екран у розділі **«Екран»** і натисніть **«Встановити на принтер»**. Пароль root вводиться в окремому вікні й ніде не зберігається.
 
 Калібрування дотику та інші налаштування принтера не змінюються. Під час друку встановлення не почнеться.
 
@@ -190,7 +211,7 @@ ssh root@192.168.1.50 "sh /usr/data/guppy-custom/rollback.sh"
 
 ### Лого завантаження
 
-Лише для CR-10 SE. У розділі **«Лого завантаження»** виберіть або намалюйте картинку й натисніть **«Записати лого»**. Замінюються обидві заставки, які видно до появи GuppyScreen: та, що в програмі завантаження, і та, яку після неї показує Linux. Кнопка **«Повернути CREALITY»** повертає рідні.
+Лише для CR-10 SE. У розділі **«Завантаження»**, **«Лого»**, виберіть або намалюйте картинку й натисніть **«Записати лого»**. Замінюються обидві заставки, які видно до появи GuppyScreen: та, що в програмі завантаження, і та, яку після неї показує Linux. Кнопка **«Повернути CREALITY»** повертає рідні.
 
 - Є простий редактор: рухати, масштабувати й повертати картинку, малювати пензлем і фігурами, стирати, додавати написи, скасовувати кроки.
 - Картинка стає 480×272 і має вміститися в 10 899 байтів, тому найкраще виглядають прості форми й написи. На зразку видно кінцевий результат.
@@ -202,7 +223,7 @@ ssh root@192.168.1.50 "sh /usr/data/guppy-custom/rollback.sh"
 
 ### Анімація завантаження
 
-Лише для CR-10 SE. У розділі **«Анімація завантаження»** візьміть готову або складіть свою із шарів і задайте кожному появу й рух. **«Встановити анімацію»** кілька секунд показує її на принтері наживо, а потім вмикає для кожного запуску: вона грає від старту Linux, доки Klipper не буде готовий, а якщо він повідомить про помилку, зникає одразу. **«Вимкнути анімацію»** повертає все як було.
+Лише для CR-10 SE. У розділі **«Завантаження»**, **«Анімація»**, візьміть готову або складіть свою із шарів і задайте кожному появу й рух. **«Встановити анімацію»** кілька секунд показує її на принтері наживо, а потім вмикає для кожного запуску: вона грає від старту Linux, доки Klipper не буде готовий, а якщо він повідомить про помилку, зникає одразу. **«Вимкнути анімацію»** повертає все як було.
 
 - До 4 секунд вступу і 8 секунд циклу, 20 кадрів на секунду. Кадр має вміститися в 11 000 байтів.
 - Кадри показує рідна програма Creality. Її власні кадри лишаються на принтері.
@@ -212,9 +233,30 @@ ssh root@192.168.1.50 "sh /usr/data/guppy-custom/rollback.sh"
 
 **«Встановити лого й анімацію»** робить обидві справи з одним паролем і одним перезавантаженням. Встановлене останнім зберігається в папці `boot` (`logo.json`, `logo.png`, `animation.json`) разом із картинками та GIF і саме відкривається наступного разу. **«Відкрити останні встановлені»** повертає його будь-коли. Папка внесена в `.gitignore`.
 
+### Обслуговування
+
+- **«Перезапустити камеру»** перезапускає трансляцію (`S50usb_camera`). Якщо камери немає на USB, спершу перепідключається порт.
+- **«Перезапустити екран»** перезапускає GuppyScreen.
+- **«Перезапустити Klipper»** надсилає `FIRMWARE_RESTART`: допомагає після `Can not update MCU`. Нагрів вимкнеться, осі треба буде знову відправити додому.
+- **«Увімкнути вхід без пароля»** створює ключ `guppyforge_ecdsa` у вашій папці `.ssh` і додає його на принтер. Пароль root потрібен востаннє. Хто має доступ до вашого облікового запису Windows, зможе зайти й на принтер. **«Прибрати ключ»** видаляє його з принтера й комп'ютера.
+
+Під час друку працюють лише кнопки ключа.
+
+### Діагностика
+
+**«Прочитати журнал принтера»** бере кінець `klippy.log` і пояснює помилки простими словами: втрата зв'язку з платою, `key298`, `Invalid pin value`, нагрівачі, рух додому та інше. Також попереджає, якщо плата часто передає дані повторно. Лише читає. Файл `klippy.log` можна відкрити й без принтера.
+
+### Набори
+
+Набір — один файл із кольорами, розкладкою, лого й анімацією. Датчики, вентилятори, світло й адреса принтера до нього не входять, тому ним можна ділитися. Набори лежать у папці `packs`. Власні кнопки можуть містити будь-який G-code, тому після відкриття набору сторінка показує їхні команди: прочитайте їх, перш ніж встановлювати чужий набір.
+
+### Резервна копія
+
+**«Зробити повну копію»** зберігає конфіги Klipper, GuppyScreen, лого й анімацію одним архівом у папку `backup`. **«Відновити вибране»** повертає лише позначені частини й перезавантажує принтер; стан перед цим лишається на принтері у `/usr/data/guppyforge-before-restore.tgz`. Архів повністю перевіряється до будь-яких змін. Не діліться ним: у конфігах можуть бути ваші ключі. Файли друку та історія друку до копії не входять.
+
 ### Варто знати
 
-- Підписи лише латиницею: у шрифті GuppyScreen немає кирилиці.
+- Підписи можуть бути латиницею й кирилицею. **«Українські підписи на всіх екранах»** називає всі стандартні кнопки одразу. Решта тексту GuppyScreen лишається англійською.
 - Кнопка **Update Guppy** на екрані замінить цю збірку офіційною. Щоб повернути свій вигляд, встановіть його ще раз.
 - Макроси, консоль і службові екрани (WiFi, Bed Mesh, Input Shaper, Limits, TMC, Power) змінюють лише кольори.
 
